@@ -2,7 +2,9 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 )
@@ -44,7 +46,14 @@ func writeError(w http.ResponseWriter, status int, code, message string, details
 }
 
 // writeInternal log lỗi đầy đủ phía server, client chỉ nhận thông báo chung.
+// Client tự ngắt kết nối (context.Canceled) không phải lỗi của server nên chỉ log Debug,
+// tránh nhiễu cảnh báo; response vẫn ghi cho đủ luồng dù không còn ai đọc.
 func writeInternal(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
+	if errors.Is(err, context.Canceled) {
+		log.Debug("client canceled request", "method", r.Method, "path", r.URL.Path)
+		writeError(w, http.StatusInternalServerError, codeInternal, internalErrorMsg, nil)
+		return
+	}
 	log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	writeError(w, http.StatusInternalServerError, codeInternal, internalErrorMsg, nil)
 }

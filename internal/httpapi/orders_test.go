@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -273,5 +274,26 @@ func TestTimestampsAreUTC(t *testing.T) {
 	o := decode[orderJSON](t, postOrder(h, "k", validBody))
 	if !strings.HasSuffix(o.CreatedAt, "Z") || !strings.HasSuffix(o.UpdatedAt, "Z") {
 		t.Fatalf("timestamps phải là UTC: %+v", o)
+	}
+}
+
+// canceledRepo mô phỏng client ngắt kết nối giữa chừng: pgx trả lỗi bọc context.Canceled.
+type canceledRepo struct{ failingRepo }
+
+func (canceledRepo) GetOrder(context.Context, string) (store.Order, error) {
+	return store.Order{}, fmt.Errorf("store: get order: %w", context.Canceled)
+}
+
+func TestClientCancelIsNotLoggedAsError(t *testing.T) {
+	logs := &strings.Builder{}
+	h := NewRouter(canceledRepo{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+
+	do(h, http.MethodGet, "/api/orders/00000000-0000-0000-0000-000000000000", "", nil)
+
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("client cancel không được log ở mức ERROR: %s", logs.String())
+	}
+	if !strings.Contains(logs.String(), "client canceled request") {
+		t.Fatalf("vẫn phải có dấu vết ở mức Debug: %s", logs.String())
 	}
 }

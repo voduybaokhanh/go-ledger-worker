@@ -41,7 +41,14 @@ func run() error {
 	}
 
 	router := httpapi.NewRouter(store.NewOrderRepo(db.Pool()), slog.Default())
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second, // body tối đa 1MB, 15s đủ cho client chậm mà chặn slowloris
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
 
