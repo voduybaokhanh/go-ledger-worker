@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/voduybaokhanh/go-ledger-worker/internal/config"
+	"github.com/voduybaokhanh/go-ledger-worker/internal/httpapi"
+	"github.com/voduybaokhanh/go-ledger-worker/internal/store"
 )
 
 func main() {
@@ -25,14 +27,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	db, err := store.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := db.Migrate(ctx); err != nil {
+		return err
+	}
+
+	router := httpapi.NewRouter(store.NewOrderRepo(db.Pool()), slog.Default())
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
 
