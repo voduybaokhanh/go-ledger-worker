@@ -94,6 +94,41 @@ cd web
 npm install
 npm start    # ng serve; proxy /api và /healthz tới http://127.0.0.1:8080
 npm test -- --watch=false   # vitest, không cần backend
+npm run e2e                 # playwright (dùng Chrome cài sẵn), cần Go server ở :8080
 ```
 
 Cần chạy Go server trước ở `:8080`.
+
+## Kết quả đo
+
+Máy: Intel i3-7020U 4 core, 11GB RAM. Code đo: commit `c207a95`. Postgres 512MB trong Docker (`127.0.0.1:5433`), Go server, k6 và Postgres cùng chạy trên một máy nên tranh CPU với nhau.
+
+**Worker** (`BenchmarkWorkerThroughput`, handler giả lập không độ trễ):
+
+| Concurrency | jobs/s |
+| ----------- | ------ |
+| 1           | 172.2  |
+| 4           | 416.2  |
+| 16          | 525.5  |
+
+**HTTP** (k6 0.55.0 qua Docker, `bench/k6-orders.js`, mỗi vòng 1 `POST /api/orders` + 1 `GET /api/orders`): 10 VU, 30s, worker chạy cùng process.
+
+| Chỉ số                  | Giá trị               |
+| ----------------------- | --------------------- |
+| Tổng request            | 15518 (516.8 req/s)   |
+| p95 `http_req_duration` | 33.59ms (gộp POST+GET) |
+| Lỗi                     | 0 / 15518             |
+
+**Test** (`go test -race -cover -count=1 -v ./...` với Postgres):
+
+| Gói                | Coverage |
+| ------------------ | -------- |
+| `internal/config`  | 100.0%   |
+| `internal/httpapi` | 92.6%    |
+| `internal/store`   | 77.6%    |
+| `internal/worker`  | 94.6%    |
+
+- Go: 53 test cấp cao (80 subtest), 0 fail, 0 skip.
+- Web: `ng test` 19 pass; Playwright e2e 3 pass; `ng build` xanh.
+
+Giới hạn: một lần đo, một máy, không lặp lại để lấy trung bình; k6 chỉ 10 VU nên chưa tìm ngưỡng bão hòa; số worker là handler giả lập, không phản ánh handler thật có I/O; DB thử nghiệm có sẵn ít dữ liệu; `p95` là gộp hai endpoint. Không có CI (GitHub free hết quota): test chạy tay.
