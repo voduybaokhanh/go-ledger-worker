@@ -1,5 +1,5 @@
--- Lease cho worker: dòng PROCESSING quá locked_until bị coi là worker đã chết và được claim lại.
+-- Worker lease: a PROCESSING row past locked_until is treated as a dead worker and can be claimed again.
 ALTER TABLE outbox ADD COLUMN locked_until timestamptz;
 
--- Index riêng cho nhánh reclaim; dòng PROCESSING luôn ít so với toàn bảng.
+-- Dedicated index for the reclaim branch; PROCESSING rows are always few compared to the whole table.
 CREATE INDEX outbox_processing_locked_until_idx ON outbox (locked_until) WHERE status = 'PROCESSING';

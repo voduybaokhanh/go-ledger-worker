@@ -1,7 +1,7 @@
-// Tải REST API: mỗi vòng POST 1 đơn (Idempotency-Key mới) rồi GET danh sách.
-// Chạy (server ở :8080):
+// REST API load: each iteration POSTs 1 order (fresh Idempotency-Key) then GETs the list.
+// Run (server on :8080):
 //   docker run --rm --network host -v "$PWD/bench:/bench" grafana/k6:0.55.0 run /bench/k6-orders.js
-// Đổi tải: -e VUS=10 -e DURATION=30s -e BASE_URL=http://127.0.0.1:8080
+// Change the load: -e VUS=10 -e DURATION=30s -e BASE_URL=http://127.0.0.1:8080
 import http from 'k6/http';
 import { check } from 'k6';
 

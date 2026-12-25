@@ -1,89 +1,89 @@
 # go-ledger-worker
 
-REST API tạo đơn hàng (idempotent) + worker xử lý bất đồng bộ theo mẫu transactional outbox, Go + PostgreSQL. Worker chạy cùng process với HTTP server.
+Idempotent order-creation REST API + an asynchronous worker using the transactional outbox pattern, Go + PostgreSQL. The worker runs in the same process as the HTTP server.
 
-## Luồng đơn hàng
+## Order flow
 
 ```mermaid
 flowchart TD
-  A[Khách gửi POST /api/orders<br/>kèm Idempotency-Key] --> B{Header và body hợp lệ?}
-  B -- Không --> B1[Trả 400 hoặc 422]
-  B -- Có --> C{Key đã dùng trước đó?}
-  C -- Có, nội dung khác --> C1[Trả 422 key bị dùng lại]
-  C -- Có, nội dung giống --> C2[Trả 200 đơn cũ]
-  C -- Chưa --> D[Ghi đơn PENDING và sự kiện outbox<br/>cùng một transaction]
-  D --> E[Trả 201 đơn mới]
-  D --> F[Worker nhận sự kiện đến hạn]
-  F --> G[Xử lý sự kiện]
-  G -- Thành công --> H[Sự kiện DONE, đơn PROCESSED]
-  G -- Lỗi, còn lượt thử --> I[Hẹn thử lại sau backoff]
+  A[Client sends POST /api/orders<br/>with Idempotency-Key] --> B{Header and body valid?}
+  B -- No --> B1[Return 400 or 422]
+  B -- Yes --> C{Key used before?}
+  C -- Yes, different payload --> C1[Return 422 key reused]
+  C -- Yes, same payload --> C2[Return 200 original order]
+  C -- No --> D[Write PENDING order and outbox event<br/>in one transaction]
+  D --> E[Return 201 new order]
+  D --> F[Worker claims due event]
+  F --> G[Handle event]
+  G -- Success --> H[Event DONE, order PROCESSED]
+  G -- Error, attempts left --> I[Schedule retry after backoff]
   I --> F
-  G -- Lỗi, hết lượt thử --> J[Sự kiện DEAD, đơn FAILED]
+  G -- Error, no attempts left --> J[Event DEAD, order FAILED]
 ```
 
-Đơn và sự kiện `order.created` luôn cùng sinh hoặc cùng không sinh. Giao hàng là at-least-once nên handler phải idempotent. Handler hiện tại là `SimulatedHandler` (giả lập, không gọi hệ thống ngoài).
+The order and its `order.created` event are always created together or not at all. Delivery is at-least-once, so the handler must be idempotent. The current handler is `SimulatedHandler` (simulated, no external system calls).
 
-## Trạng thái
+## States
 
-Sự kiện outbox:
+Outbox event:
 
 ```mermaid
 stateDiagram-v2
-  [*] --> PENDING: đơn được tạo
-  PENDING --> PROCESSING: worker nhận, lease 30s
-  PROCESSING --> DONE: handler thành công
-  PROCESSING --> PENDING: handler lỗi, hẹn lại sau backoff
-  PROCESSING --> DEAD: lỗi ở lượt cuối hoặc lease hết hạn quá số lượt
-  PROCESSING --> PROCESSING: lease hết hạn, worker khác nhận lại
+  [*] --> PENDING: order created
+  PENDING --> PROCESSING: worker claims, 30s lease
+  PROCESSING --> DONE: handler succeeds
+  PROCESSING --> PENDING: handler fails, retry scheduled after backoff
+  PROCESSING --> DEAD: failure on the last attempt or lease expired too many times
+  PROCESSING --> PROCESSING: lease expired, another worker claims it again
   DONE --> [*]
   DEAD --> [*]
 ```
 
-Mỗi lần nhận tăng `attempts`; chỉ worker còn giữ đúng `attempts` mới chốt được kết quả (nếu mất lease thì kết quả bị bỏ).
+Each claim increments `attempts`; only the worker still holding the matching `attempts` can finalize the result (if the lease is lost the result is discarded).
 
-Đơn hàng:
+Order:
 
 ```mermaid
 stateDiagram-v2
-  [*] --> PENDING: tạo đơn
-  PENDING --> PROCESSED: sự kiện DONE
-  PENDING --> FAILED: sự kiện DEAD
+  [*] --> PENDING: order created
+  PENDING --> PROCESSED: event DONE
+  PENDING --> FAILED: event DEAD
   PROCESSED --> [*]
   FAILED --> [*]
 ```
 
-Trạng thái đơn đổi cùng transaction với trạng thái sự kiện.
+The order status changes in the same transaction as the event status.
 
-## Chạy
+## Run
 
-Yêu cầu: Go 1.25+, PostgreSQL.
+Requirements: Go 1.25+, PostgreSQL.
 
 ```bash
-# Server không đọc file .env: export biến vào shell (danh sách ở .env.example).
+# The server does not read a .env file: export the variables into the shell (list in .env.example).
 export DATABASE_URL='postgres://ledger:ledger@localhost:5432/ledger?sslmode=disable'
 go run ./cmd/server
 ```
 
-Migrate chạy tự động khi server khởi động (file `internal/store/migrations/*.sql`, nhúng vào binary), không có lệnh migrate riêng.
+Migrations run automatically when the server starts (`internal/store/migrations/*.sql` files, embedded in the binary); there is no separate migrate command.
 
-| Biến                   | Mặc định   | Ghi chú                                 |
+| Variable               | Default    | Notes                                   |
 | ---------------------- | ---------- | --------------------------------------- |
-| `DATABASE_URL`         | (bắt buộc) |                                         |
+| `DATABASE_URL`         | (required) |                                         |
 | `HTTP_ADDR`            | `:8080`    |                                         |
-| `WORKER_CONCURRENCY`   | `4`        | 1 đến giới hạn trong code               |
-| `WORKER_MAX_ATTEMPTS`  | `5`        | 1 đến 100                               |
+| `WORKER_CONCURRENCY`   | `4`        | 1 up to the limit in code               |
+| `WORKER_MAX_ATTEMPTS`  | `5`        | 1 to 100                                |
 | `WORKER_POLL_INTERVAL` | `200ms`    |                                         |
 | `WORKER_LEASE`         | `30s`      |                                         |
-| `TEST_DATABASE_URL`    | (trống)    | chỉ cho test, trống thì test DB tự skip |
+| `TEST_DATABASE_URL`    | (empty)    | tests only; if empty, DB tests skip     |
 
-Endpoint: `GET /healthz`, `POST /api/orders` (header `Idempotency-Key`, body `customerId`, `amountCents`, `currency`), `GET /api/orders/{id}`, `GET /api/orders` (query `page`, `pageSize`, `status`).
+Endpoints: `GET /healthz`, `POST /api/orders` (header `Idempotency-Key`, body `customerId`, `amountCents`, `currency`), `GET /api/orders/{id}`, `GET /api/orders` (query `page`, `pageSize`, `status`).
 
 ## Test
 
 ```bash
-go test ./...                       # test DB tự skip nếu thiếu TEST_DATABASE_URL
+go test ./...                       # DB tests skip themselves if TEST_DATABASE_URL is missing
 export TEST_DATABASE_URL='postgres://ledger:ledger@127.0.0.1:5433/ledger?sslmode=disable'
-go test ./...                       # chạy cả integration test (mỗi test một schema riêng)
+go test ./...                       # also runs integration tests (each test gets its own schema)
 go test ./internal/worker -run '^$' -bench WorkerThroughput -benchtime 3x
 ```
 
@@ -92,18 +92,18 @@ go test ./internal/worker -run '^$' -bench WorkerThroughput -benchtime 3x
 ```bash
 cd web
 npm install
-npm start    # ng serve; proxy /api và /healthz tới http://127.0.0.1:8080
-npm test -- --watch=false   # vitest, không cần backend
-npm run e2e                 # playwright (dùng Chrome cài sẵn), cần Go server ở :8080
+npm start    # ng serve; proxies /api and /healthz to http://127.0.0.1:8080
+npm test -- --watch=false   # vitest, no backend needed
+npm run e2e                 # playwright (uses the installed Chrome), needs the Go server on :8080
 ```
 
-Cần chạy Go server trước ở `:8080`.
+Start the Go server on `:8080` first.
 
-## Kết quả đo
+## Measurements
 
-Máy: Intel i3-7020U 4 core, 11GB RAM. Code đo: commit `c207a95`. Postgres 512MB trong Docker (`127.0.0.1:5433`), Go server, k6 và Postgres cùng chạy trên một máy nên tranh CPU với nhau.
+Machine: Intel i3-7020U 4 cores, 11GB RAM. Measured code: commit `c207a95`. Postgres 512MB in Docker (`127.0.0.1:5433`); the Go server, k6 and Postgres all run on one machine, so they compete for CPU.
 
-**Worker** (`BenchmarkWorkerThroughput`, handler giả lập không độ trễ):
+**Worker** (`BenchmarkWorkerThroughput`, simulated handler with no latency):
 
 | Concurrency | jobs/s |
 | ----------- | ------ |
@@ -111,24 +111,24 @@ Máy: Intel i3-7020U 4 core, 11GB RAM. Code đo: commit `c207a95`. Postgres 512M
 | 4           | 416.2  |
 | 16          | 525.5  |
 
-**HTTP** (k6 0.55.0 qua Docker, `bench/k6-orders.js`, mỗi vòng 1 `POST /api/orders` + 1 `GET /api/orders`): 10 VU, 30s, worker chạy cùng process.
+**HTTP** (k6 0.55.0 via Docker, `bench/k6-orders.js`, each iteration 1 `POST /api/orders` + 1 `GET /api/orders`): 10 VUs, 30s, worker running in the same process.
 
-| Chỉ số                  | Giá trị               |
+| Metric                  | Value                 |
 | ----------------------- | --------------------- |
-| Tổng request            | 15518 (516.8 req/s)   |
-| p95 `http_req_duration` | 33.59ms (gộp POST+GET) |
-| Lỗi                     | 0 / 15518             |
+| Total requests          | 15518 (516.8 req/s)   |
+| p95 `http_req_duration` | 33.59ms (POST+GET combined) |
+| Errors                  | 0 / 15518             |
 
-**Test** (`go test -race -cover -count=1 -v ./...` với Postgres):
+**Tests** (`go test -race -cover -count=1 -v ./...` with Postgres):
 
-| Gói                | Coverage |
+| Package            | Coverage |
 | ------------------ | -------- |
 | `internal/config`  | 100.0%   |
 | `internal/httpapi` | 92.6%    |
 | `internal/store`   | 77.6%    |
 | `internal/worker`  | 94.6%    |
 
-- Go: 53 test cấp cao (80 subtest), 0 fail, 0 skip.
-- Web: `ng test` 19 pass; Playwright e2e 3 pass; `ng build` xanh.
+- Go: 53 top-level tests (80 subtests), 0 fail, 0 skip.
+- Web: `ng test` 19 pass; Playwright e2e 3 pass; `ng build` green.
 
-Giới hạn: một lần đo, một máy, không lặp lại để lấy trung bình; k6 chỉ 10 VU nên chưa tìm ngưỡng bão hòa; số worker là handler giả lập, không phản ánh handler thật có I/O; DB thử nghiệm có sẵn ít dữ liệu; `p95` là gộp hai endpoint. Không có CI (GitHub free hết quota): test chạy tay.
+Limitations: a single run on one machine, not repeated to average; k6 uses only 10 VUs so the saturation point was not found; the worker numbers use a simulated handler and do not reflect a real handler with I/O; the test DB held little data; `p95` combines two endpoints. There is no CI (GitHub free quota exhausted): tests are run by hand.

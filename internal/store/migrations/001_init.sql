@@ -26,5 +26,5 @@ CREATE TABLE outbox (
 );
 
 CREATE INDEX outbox_status_next_attempt_at_idx ON outbox (status, next_attempt_at);
--- FK không tự có index; cần khi tra outbox theo đơn.
+-- FKs are not indexed automatically; needed when looking up outbox by order.
 CREATE INDEX outbox_order_id_idx ON outbox (order_id);
