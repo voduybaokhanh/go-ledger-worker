@@ -2,3 +2,4 @@
 .env
 *.test
 *.out
+.claude/settings.local.json
