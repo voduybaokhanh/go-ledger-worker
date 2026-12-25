@@ -1,0 +1,41 @@
+.state {
+  padding: var(--space-5);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.state__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-lg);
+  color: var(--color-text);
+}
+.state--error {
+  border-style: solid;
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+  .state__title {
+    color: var(--color-danger);
+  }
+}
+.state--loading .state__title::after {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: var(--space-2);
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state--loading .state__title::after {
+    animation: none;
+  }
+}

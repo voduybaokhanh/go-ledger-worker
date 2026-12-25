@@ -1,0 +1,21 @@
+.badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid currentColor;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.badge--pending {
+  color: var(--color-warn);
+  background: var(--color-warn-bg);
+}
+.badge--processed {
+  color: var(--color-ok);
+  background: var(--color-ok-bg);
+}
+.badge--failed {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}

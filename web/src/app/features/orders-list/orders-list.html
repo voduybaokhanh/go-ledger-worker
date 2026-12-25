@@ -1,0 +1,77 @@
+<div class="head">
+  <h1>Orders</h1>
+  <a class="btn btn--primary" routerLink="/orders/new">New order</a>
+</div>
+
+<div class="field filter">
+  <label for="status-filter">Status</label>
+  <select #filter id="status-filter" class="input" (change)="setStatus(filter.value)">
+    <option value="">All</option>
+    @for (s of statuses; track s) {
+      <option [value]="s" [selected]="s === query().status">{{ s }}</option>
+    }
+  </select>
+</div>
+
+@switch (state().kind) {
+  @case ('loading') {
+    <app-state-message kind="loading" title="Loading orders" />
+  }
+  @case ('error') {
+    <app-state-message kind="error" title="Could not load orders" [message]="errorMessage()">
+      <button type="button" class="btn" (click)="reload()">Retry</button>
+    </app-state-message>
+  }
+  @default {
+    @if (readyPage(); as p) {
+      @if (p.data.length === 0) {
+        <app-state-message
+          kind="empty"
+          title="No orders found"
+          [message]="query().status ? 'No orders with this status.' : 'Create the first order to see it here.'"
+        >
+          <a class="btn btn--primary" routerLink="/orders/new">New order</a>
+        </app-state-message>
+      } @else {
+        <div class="card table-wrap">
+          <table class="table">
+            <caption class="sr-only">
+              Orders
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of p.data; track o.id) {
+                <tr>
+                  <td>
+                    <a class="mono" [routerLink]="['/orders', o.id]">{{ o.id }}</a>
+                  </td>
+                  <td>{{ o.customerId }}</td>
+                  <td>{{ o.amountCents | money: o.currency }}</td>
+                  <td><app-status-badge [status]="o.status" /></td>
+                  <td>{{ o.createdAt | date: 'medium' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (polling()) {
+          <p class="hint" role="status">Some orders are pending. This list refreshes automatically.</p>
+        }
+        <app-pagination
+          [page]="p.pagination.page"
+          [totalPages]="p.pagination.totalPages"
+          [totalItems]="p.pagination.totalItems"
+          (pageChange)="setPage($event)"
+        />
+      }
+    }
+  }
+}

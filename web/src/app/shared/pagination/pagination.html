@@ -1,0 +1,29 @@
+<nav class="pager" aria-label="Pagination">
+  <p class="pager__summary">Page {{ page() }} of {{ totalPages() }} ({{ totalItems() }} items)</p>
+  <ul class="pager__list">
+    <li>
+      <button type="button" class="btn" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+    </li>
+    @for (item of items(); track $index) {
+      <li>
+        @if (item === 'gap') {
+          <span aria-hidden="true">…</span>
+        } @else {
+          <button
+            type="button"
+            class="btn"
+            [class.btn--primary]="item === page()"
+            [attr.aria-current]="item === page() ? 'page' : null"
+            [attr.aria-label]="'Page ' + item"
+            (click)="go(item)"
+          >
+            {{ item }}
+          </button>
+        }
+      </li>
+    }
+    <li>
+      <button type="button" class="btn" [disabled]="page() >= totalPages()" (click)="go(page() + 1)">Next</button>
+    </li>
+  </ul>
+</nav>

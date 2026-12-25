@@ -1,0 +1,41 @@
+<h1>Order detail</h1>
+
+@switch (state().kind) {
+  @case ('loading') {
+    <app-state-message kind="loading" title="Loading order" />
+  }
+  @case ('error') {
+    @if (problem(); as p) {
+      @if (p.code === 'NOT_FOUND') {
+        <app-state-message kind="error" title="Order not found" message="No order exists with this ID. It may have been mistyped.">
+          <a class="btn btn--primary" routerLink="/orders">Back to orders</a>
+        </app-state-message>
+      } @else {
+        <app-state-message kind="error" title="Could not load order" [message]="p.message">
+          <button type="button" class="btn" (click)="reload()">Retry</button>
+        </app-state-message>
+      }
+    }
+  }
+  @default {
+    @if (order(); as o) {
+      <section class="card" aria-label="Order information">
+        <dl class="summary">
+          <dt>Order ID</dt>
+          <dd class="mono">{{ o.id }}</dd>
+          <dt>Customer</dt>
+          <dd>{{ o.customerId }}</dd>
+          <dt>Amount</dt>
+          <dd>{{ o.amountCents | money: o.currency }}</dd>
+          <dt>Status</dt>
+          <dd><app-status-badge [status]="o.status" /></dd>
+          <dt>Created</dt>
+          <dd>{{ o.createdAt | date: 'medium' }}</dd>
+          <dt>Updated</dt>
+          <dd>{{ o.updatedAt | date: 'medium' }}</dd>
+        </dl>
+        <a class="btn" routerLink="/orders">Back to orders</a>
+      </section>
+    }
+  }
+}

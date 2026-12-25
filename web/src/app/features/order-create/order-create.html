@@ -1,0 +1,111 @@
+<h1>New order</h1>
+
+@if (result(); as r) {
+  <section class="card" aria-labelledby="result-title">
+    <div role="status">
+      @if (r.replay) {
+        <h2 id="result-title">Order already exists (replay)</h2>
+        <p>The server recognised this Idempotency-Key and returned the existing order. Nothing was created twice.</p>
+      } @else {
+        <h2 id="result-title">Order created</h2>
+      }
+    </div>
+    <dl class="summary">
+      <dt>Order ID</dt>
+      <dd class="mono">{{ r.order.id }}</dd>
+      <dt>Customer</dt>
+      <dd>{{ r.order.customerId }}</dd>
+      <dt>Amount</dt>
+      <dd>{{ r.order.amountCents | money: r.order.currency }}</dd>
+      <dt>Status</dt>
+      <dd><app-status-badge [status]="r.order.status" /></dd>
+    </dl>
+    <div class="actions">
+      <a class="btn btn--primary" [routerLink]="['/orders', r.order.id]">View order</a>
+      <button type="button" class="btn" (click)="createAnother()">Create another</button>
+    </div>
+  </section>
+} @else {
+  <form class="card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (problem(); as p) {
+      <div class="banner" role="alert">
+        <strong>{{ p.message }}</strong>
+        @if (p.code === 'NETWORK' || p.code === 'TIMEOUT') {
+          <p>Submitting again is safe: the same Idempotency-Key is reused, so the order is created at most once.</p>
+        }
+      </div>
+    }
+
+    <div class="field">
+      <label for="customerId">Customer ID</label>
+      <input
+        id="customerId"
+        class="input"
+        type="text"
+        formControlName="customerId"
+        autocomplete="off"
+        [attr.aria-invalid]="message('customerId') ? 'true' : null"
+        [attr.aria-describedby]="message('customerId') ? 'customerId-error' : null"
+      />
+      @if (message('customerId'); as m) {
+        <p class="field__error" id="customerId-error">{{ m }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="amountCents">Amount (in cents)</label>
+      <input
+        id="amountCents"
+        class="input"
+        type="number"
+        inputmode="numeric"
+        step="1"
+        formControlName="amountCents"
+        [attr.aria-invalid]="message('amountCents') ? 'true' : null"
+        [attr.aria-describedby]="message('amountCents') ? 'amountCents-error' : 'amountCents-hint'"
+      />
+      @if (message('amountCents'); as m) {
+        <p class="field__error" id="amountCents-error">{{ m }}</p>
+      } @else {
+        <p class="field__hint" id="amountCents-hint">
+          Whole cents, e.g. 1999 is 19.99.
+          @if (form.controls.amountCents.valid && form.controls.amountCents.value !== null) {
+            Preview: {{ form.controls.amountCents.value | money: form.controls.currency.value }}
+          }
+        </p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="currency">Currency</label>
+      <input
+        id="currency"
+        class="input"
+        type="text"
+        maxlength="3"
+        list="currency-options"
+        formControlName="currency"
+        autocomplete="off"
+        [attr.aria-invalid]="message('currency') ? 'true' : null"
+        [attr.aria-describedby]="message('currency') ? 'currency-error' : null"
+      />
+      <datalist id="currency-options">
+        <option value="USD"></option>
+        <option value="EUR"></option>
+        <option value="VND"></option>
+      </datalist>
+      @if (message('currency'); as m) {
+        <p class="field__error" id="currency-error">{{ m }}</p>
+      }
+    </div>
+
+    <p class="field__hint">Idempotency-Key: <span class="mono">{{ displayedKey() }}</span></p>
+
+    <div class="actions">
+      <button type="submit" class="btn btn--primary" [disabled]="submitting()">
+        {{ submitting() ? 'Submitting…' : 'Create order' }}
+      </button>
+      <a class="btn" routerLink="/orders">Cancel</a>
+    </div>
+  </form>
+}
