@@ -24,7 +24,9 @@ describe('customerIdValidator', () => {
 
   it('đếm code point như server: 64 emoji hợp lệ, 65 thì quá dài', () => {
     expect(check(customerIdValidator, '😀'.repeat(MAX_CUSTOMER_ID_LENGTH))).toBeNull();
-    expect(check(customerIdValidator, '😀'.repeat(MAX_CUSTOMER_ID_LENGTH + 1))).toEqual({ tooLong: true });
+    expect(check(customerIdValidator, '😀'.repeat(MAX_CUSTOMER_ID_LENGTH + 1))).toEqual({
+      tooLong: true,
+    });
   });
 
   it('từ chối ký tự điều khiển', () => {

@@ -14,7 +14,9 @@ describe('toApiProblem', () => {
 
   it('đọc code và details từ body server, chỉ giữ giá trị string', () => {
     const p = toApiProblem(
-      http(422, { error: { code: 'VALIDATION_ERROR', details: { currency: 'bad', amountCents: 5 } } }),
+      http(422, {
+        error: { code: 'VALIDATION_ERROR', details: { currency: 'bad', amountCents: 5 } },
+      }),
     );
     expect(p.code).toBe('VALIDATION_ERROR');
     expect(p.fieldErrors).toEqual({ currency: 'bad' });
@@ -22,7 +24,9 @@ describe('toApiProblem', () => {
   });
 
   it('không phản chiếu message server vào thông báo người dùng', () => {
-    const p = toApiProblem(http(500, { error: { code: 'INTERNAL', message: '<script>x</script>' } }));
+    const p = toApiProblem(
+      http(500, { error: { code: 'INTERNAL', message: '<script>x</script>' } }),
+    );
     expect(p.code).toBe('INTERNAL');
     expect(p.message).not.toContain('script');
   });

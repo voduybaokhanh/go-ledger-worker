@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { IdempotencyKeyService, UUID_FACTORY } from './idempotency-key.service';
 import { CreateOrderRequest } from './order.models';
 
-const order = (amountCents: number): CreateOrderRequest => ({ customerId: 'c1', amountCents, currency: 'USD' });
+const order = (amountCents: number): CreateOrderRequest => ({
+  customerId: 'c1',
+  amountCents,
+  currency: 'USD',
+});
 
 function setup() {
   let n = 0;
