@@ -32,6 +32,7 @@ export class Pagination {
   protected readonly items = computed(() => pageItems(this.page(), this.totalPages()));
 
   protected go(target: number): void {
-    if (target >= 1 && target <= this.totalPages() && target !== this.page()) this.pageChange.emit(target);
+    if (target >= 1 && target <= this.totalPages() && target !== this.page())
+      this.pageChange.emit(target);
   }
 }

@@ -7,7 +7,11 @@
   @case ('error') {
     @if (problem(); as p) {
       @if (p.code === 'NOT_FOUND') {
-        <app-state-message kind="error" title="Order not found" message="No order exists with this ID. It may have been mistyped.">
+        <app-state-message
+          kind="error"
+          title="Order not found"
+          message="No order exists with this ID. It may have been mistyped."
+        >
           <a class="btn btn--primary" routerLink="/orders">Back to orders</a>
         </app-state-message>
       } @else {

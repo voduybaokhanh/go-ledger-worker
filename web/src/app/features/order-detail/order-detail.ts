@@ -11,9 +11,7 @@ import { StateMessage } from '../../shared/state-message/state-message';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
 
 type DetailState =
-  | { kind: 'loading' }
-  | { kind: 'error'; problem: ApiProblem }
-  | { kind: 'ready'; order: Order };
+  { kind: 'loading' } | { kind: 'error'; problem: ApiProblem } | { kind: 'ready'; order: Order };
 
 @Component({
   selector: 'app-order-detail',
@@ -47,7 +45,9 @@ export class OrderDetail {
             of<DetailState>({ kind: 'loading' }),
             this.api.get(id).pipe(
               map((order): DetailState => ({ kind: 'ready', order })),
-              catchError((err: unknown) => of<DetailState>({ kind: 'error', problem: toApiProblem(err) })),
+              catchError((err: unknown) =>
+                of<DetailState>({ kind: 'error', problem: toApiProblem(err) }),
+              ),
             ),
           ),
         ),

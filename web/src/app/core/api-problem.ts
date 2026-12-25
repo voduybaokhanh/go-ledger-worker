@@ -19,7 +19,12 @@ export interface ApiProblem {
   fieldErrors: Record<string, string>;
 }
 
-const SERVER_CODES: readonly ProblemCode[] = ['VALIDATION_ERROR', 'NOT_FOUND', 'IDEMPOTENCY_KEY_REUSED', 'INTERNAL'];
+const SERVER_CODES: readonly ProblemCode[] = [
+  'VALIDATION_ERROR',
+  'NOT_FOUND',
+  'IDEMPOTENCY_KEY_REUSED',
+  'INTERNAL',
+];
 
 const MESSAGES: Record<ProblemCode, string> = {
   VALIDATION_ERROR: 'The server rejected the request. Please check your input.',

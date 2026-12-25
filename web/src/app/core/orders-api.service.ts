@@ -13,7 +13,10 @@ export class OrdersApi {
 
   create(idempotencyKey: string, body: CreateOrderRequest): Observable<CreateOrderResult> {
     return this.http
-      .post<Order>(BASE, body, { headers: { 'Idempotency-Key': idempotencyKey }, observe: 'response' })
+      .post<Order>(BASE, body, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+        observe: 'response',
+      })
       .pipe(
         timeout(CREATE_TIMEOUT_MS),
         // Body luôn có khi 200/201; null chỉ khi server sai contract.

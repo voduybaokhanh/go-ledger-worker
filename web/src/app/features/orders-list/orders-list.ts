@@ -16,9 +16,7 @@ const DEFAULT_PAGE_SIZE = 10;
 export const POLL_MS = 5_000;
 
 type ListState =
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; page: OrderPage };
+  { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; page: OrderPage };
 
 /** Filter + trang nằm trên URL: chia sẻ/refresh được, back button hoạt động. */
 export function parseListQuery(params: { get(name: string): string | null }): ListQuery {
@@ -57,7 +55,9 @@ export class OrdersList {
     const s = this.state();
     return s.kind === 'error' ? s.message : '';
   });
-  protected readonly polling = computed(() => this.readyPage()?.data.some((o) => o.status === 'PENDING') ?? false);
+  protected readonly polling = computed(
+    () => this.readyPage()?.data.some((o) => o.status === 'PENDING') ?? false,
+  );
 
   constructor() {
     toObservable(computed(() => ({ q: this.query(), tick: this.reloadTick() })))
@@ -89,7 +89,9 @@ export class OrdersList {
   private load$(q: ListQuery, silent: boolean): Observable<ListState> {
     const fetch$ = this.api.list(q).pipe(
       map((page): ListState => ({ kind: 'ready', page })),
-      catchError((err: unknown) => of<ListState>({ kind: 'error', message: toApiProblem(err).message })),
+      catchError((err: unknown) =>
+        of<ListState>({ kind: 'error', message: toApiProblem(err).message }),
+      ),
     );
     const first$ = silent ? fetch$ : concat(of<ListState>({ kind: 'loading' }), fetch$);
     return first$.pipe(
@@ -101,4 +103,3 @@ export class OrdersList {
     );
   }
 }
-

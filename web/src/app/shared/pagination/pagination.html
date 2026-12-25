@@ -2,7 +2,9 @@
   <p class="pager__summary">Page {{ page() }} of {{ totalPages() }} ({{ totalItems() }} items)</p>
   <ul class="pager__list">
     <li>
-      <button type="button" class="btn" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+      <button type="button" class="btn" [disabled]="page() <= 1" (click)="go(page() - 1)">
+        Previous
+      </button>
     </li>
     @for (item of items(); track $index) {
       <li>
@@ -23,7 +25,14 @@
       </li>
     }
     <li>
-      <button type="button" class="btn" [disabled]="page() >= totalPages()" (click)="go(page() + 1)">Next</button>
+      <button
+        type="button"
+        class="btn"
+        [disabled]="page() >= totalPages()"
+        (click)="go(page() + 1)"
+      >
+        Next
+      </button>
     </li>
   </ul>
 </nav>

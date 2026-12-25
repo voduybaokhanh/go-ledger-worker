@@ -28,7 +28,11 @@
         <app-state-message
           kind="empty"
           title="No orders found"
-          [message]="query().status ? 'No orders with this status.' : 'Create the first order to see it here.'"
+          [message]="
+            query().status
+              ? 'No orders with this status.'
+              : 'Create the first order to see it here.'
+          "
         >
           <a class="btn btn--primary" routerLink="/orders/new">New order</a>
         </app-state-message>
@@ -63,7 +67,9 @@
           </table>
         </div>
         @if (polling()) {
-          <p class="hint" role="status">Some orders are pending. This list refreshes automatically.</p>
+          <p class="hint" role="status">
+            Some orders are pending. This list refreshes automatically.
+          </p>
         }
         <app-pagination
           [page]="p.pagination.page"

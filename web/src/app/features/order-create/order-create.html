@@ -5,7 +5,10 @@
     <div role="status">
       @if (r.replay) {
         <h2 id="result-title">Order already exists (replay)</h2>
-        <p>The server recognised this Idempotency-Key and returned the existing order. Nothing was created twice.</p>
+        <p>
+          The server recognised this Idempotency-Key and returned the existing order. Nothing was
+          created twice.
+        </p>
       } @else {
         <h2 id="result-title">Order created</h2>
       }
@@ -31,7 +34,10 @@
       <div class="banner" role="alert">
         <strong>{{ p.message }}</strong>
         @if (p.code === 'NETWORK' || p.code === 'TIMEOUT') {
-          <p>Submitting again is safe: the same Idempotency-Key is reused, so the order is created at most once.</p>
+          <p>
+            Submitting again is safe: the same Idempotency-Key is reused, so the order is created at
+            most once.
+          </p>
         }
       </div>
     }
@@ -99,7 +105,9 @@
       }
     </div>
 
-    <p class="field__hint">Idempotency-Key: <span class="mono">{{ displayedKey() }}</span></p>
+    <p class="field__hint">
+      Idempotency-Key: <span class="mono">{{ displayedKey() }}</span>
+    </p>
 
     <div class="actions">
       <button type="submit" class="btn btn--primary" [disabled]="submitting()">

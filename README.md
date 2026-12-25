@@ -66,15 +66,15 @@ go run ./cmd/server
 
 Migrate chạy tự động khi server khởi động (file `internal/store/migrations/*.sql`, nhúng vào binary), không có lệnh migrate riêng.
 
-| Biến | Mặc định | Ghi chú |
-| --- | --- | --- |
-| `DATABASE_URL` | (bắt buộc) | |
-| `HTTP_ADDR` | `:8080` | |
-| `WORKER_CONCURRENCY` | `4` | 1 đến giới hạn trong code |
-| `WORKER_MAX_ATTEMPTS` | `5` | 1 đến 100 |
-| `WORKER_POLL_INTERVAL` | `200ms` | |
-| `WORKER_LEASE` | `30s` | |
-| `TEST_DATABASE_URL` | (trống) | chỉ cho test, trống thì test DB tự skip |
+| Biến                   | Mặc định   | Ghi chú                                 |
+| ---------------------- | ---------- | --------------------------------------- |
+| `DATABASE_URL`         | (bắt buộc) |                                         |
+| `HTTP_ADDR`            | `:8080`    |                                         |
+| `WORKER_CONCURRENCY`   | `4`        | 1 đến giới hạn trong code               |
+| `WORKER_MAX_ATTEMPTS`  | `5`        | 1 đến 100                               |
+| `WORKER_POLL_INTERVAL` | `200ms`    |                                         |
+| `WORKER_LEASE`         | `30s`      |                                         |
+| `TEST_DATABASE_URL`    | (trống)    | chỉ cho test, trống thì test DB tự skip |
 
 Endpoint: `GET /healthz`, `POST /api/orders` (header `Idempotency-Key`, body `customerId`, `amountCents`, `currency`), `GET /api/orders/{id}`, `GET /api/orders` (query `page`, `pageSize`, `status`).
 

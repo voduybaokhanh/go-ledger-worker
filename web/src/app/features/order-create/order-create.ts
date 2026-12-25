@@ -85,7 +85,11 @@ export class OrderCreate {
 
   private payload(): CreateOrderRequest {
     const v = this.form.getRawValue();
-    return { customerId: v.customerId.trim(), amountCents: v.amountCents as number, currency: v.currency };
+    return {
+      customerId: v.customerId.trim(),
+      amountCents: v.amountCents as number,
+      currency: v.currency,
+    };
   }
 
   private applyServerFieldErrors(p: ApiProblem): void {

@@ -7,7 +7,11 @@ export type StateKind = 'loading' | 'empty' | 'error';
   selector: 'app-state-message',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="state" [class]="'state state--' + kind()" [attr.role]="kind() === 'error' ? 'alert' : 'status'">
+    <div
+      class="state"
+      [class]="'state state--' + kind()"
+      [attr.role]="kind() === 'error' ? 'alert' : 'status'"
+    >
       <h2 class="state__title">{{ title() }}</h2>
       @if (message()) {
         <p>{{ message() }}</p>
