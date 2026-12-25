@@ -26,7 +26,7 @@ func newFixture(t *testing.T) fixture {
 	return fixture{s: s, orders: store.NewOrderRepo(s.Pool()), outbox: store.NewOutboxRepo(s.Pool())}
 }
 
-// seed tạo n đơn (kéo theo n outbox PENDING, next_attempt_at = now() của DB).
+// seed creates n orders (along with n PENDING outbox rows, next_attempt_at = the DB's now()).
 func (f fixture) seed(t *testing.T, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
@@ -60,7 +60,7 @@ func (f fixture) orderStatus(t *testing.T, orderID string) string {
 	return st
 }
 
-// Postgres lưu timestamptz tới micro giây nên làm tròn trước khi so sánh.
+// Postgres stores timestamptz to microsecond precision, so round before comparing.
 func future() time.Time { return time.Now().Add(time.Hour).Truncate(time.Microsecond) }
 
 func TestClaimBatchMarksProcessingWithLeaseAndAttempt(t *testing.T) {
@@ -84,10 +84,10 @@ func TestClaimBatchMarksProcessingWithLeaseAndAttempt(t *testing.T) {
 			t.Fatalf("locked_until=%v want %v", locked, now.Add(30*time.Second))
 		}
 		if ev.EventType != store.EventOrderCreated || ev.OrderID == "" || len(ev.Payload) == 0 {
-			t.Fatalf("event thiếu dữ liệu: %+v", ev)
+			t.Fatalf("event is missing data: %+v", ev)
 		}
 	}
-	// Lần claim sau chỉ còn 1 dòng PENDING.
+	// The next claim has only 1 PENDING row left.
 	rest, err := f.outbox.ClaimBatch(context.Background(), 10, 30*time.Second, now)
 	if err != nil || len(rest) != 1 {
 		t.Fatalf("rest=%d err=%v want 1", len(rest), err)
@@ -99,7 +99,7 @@ func TestClaimBatchSkipsRowsNotYetDue(t *testing.T) {
 	f.seed(t, 1)
 	evs, err := f.outbox.ClaimBatch(context.Background(), 5, time.Minute, time.Now().Add(-time.Hour))
 	if err != nil || len(evs) != 0 {
-		t.Fatalf("evs=%d err=%v, want 0: next_attempt_at chưa tới", len(evs), err)
+		t.Fatalf("evs=%d err=%v, want 0: next_attempt_at not reached yet", len(evs), err)
 	}
 }
 
@@ -153,7 +153,7 @@ func TestClaimBatchReclaimsExpiredLease(t *testing.T) {
 	}
 
 	if again, _ := f.outbox.ClaimBatch(context.Background(), 1, 30*time.Second, now.Add(29*time.Second)); len(again) != 0 {
-		t.Fatal("lease chưa hết hạn thì không được reclaim")
+		t.Fatal("a lease that has not expired must not be reclaimed")
 	}
 	again, err := f.outbox.ClaimBatch(context.Background(), 1, 30*time.Second, now.Add(31*time.Second))
 	if err != nil || len(again) != 1 {
@@ -198,7 +198,7 @@ func TestMarkRetryReschedulesAndRecordsError(t *testing.T) {
 		t.Fatalf("last_error=%v", lastErr)
 	}
 	if st := f.orderStatus(t, ev.OrderID); st != "PENDING" {
-		t.Fatalf("order phải còn PENDING, got %s", st)
+		t.Fatalf("order must still be PENDING, got %s", st)
 	}
 }
 
@@ -219,7 +219,7 @@ func TestMarkDeadSetsOrderFailed(t *testing.T) {
 	}
 }
 
-// Worker chết, dòng bị worker khác reclaim; worker cũ tỉnh lại không được ghi đè.
+// Worker dies, the row is reclaimed by another worker; the old worker coming back must not overwrite.
 func TestMarkWithStaleClaimReturnsErrLeaseLost(t *testing.T) {
 	f := newFixture(t)
 	f.seed(t, 1)
@@ -237,10 +237,10 @@ func TestMarkWithStaleClaimReturnsErrLeaseLost(t *testing.T) {
 		t.Fatalf("MarkDead stale err=%v want ErrLeaseLost", err)
 	}
 	if st := f.orderStatus(t, stale[0].OrderID); st != "PENDING" {
-		t.Fatalf("order bị đổi bởi claim cũ: %s", st)
+		t.Fatalf("order was changed by the old claim: %s", st)
 	}
 	if err := f.outbox.MarkDone(context.Background(), fresh[0]); err != nil {
-		t.Fatalf("claim mới phải ghi được: %v", err)
+		t.Fatalf("the new claim must be able to write: %v", err)
 	}
 }
 

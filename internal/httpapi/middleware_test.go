@@ -19,13 +19,13 @@ func TestRecoverTurnsPanicInto500AndLogs(t *testing.T) {
 	rec := do(h, http.MethodGet, "/boom", "", nil)
 	assertError(t, rec, http.StatusInternalServerError, "INTERNAL")
 	if strings.Contains(rec.Body.String(), "kaboom-internal") {
-		t.Fatalf("response lộ nội dung panic: %s", rec.Body.String())
+		t.Fatalf("response leaks panic content: %s", rec.Body.String())
 	}
 	if !strings.Contains(logs.String(), "kaboom-internal") {
-		t.Fatalf("log phải ghi panic: %s", logs.String())
+		t.Fatalf("log must record the panic: %s", logs.String())
 	}
 	if !strings.Contains(logs.String(), "status=500") {
-		t.Fatalf("request log phải thấy status 500: %s", logs.String())
+		t.Fatalf("request log must show status 500: %s", logs.String())
 	}
 }
 
@@ -39,12 +39,12 @@ func TestRequestLogHasMethodPathStatusDurationButNoBodyOrQuery(t *testing.T) {
 	out := logs.String()
 	for _, want := range []string{"method=POST", "path=/api/orders", "status=500", "method=GET", "path=/healthz", "status=200", "duration="} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("log thiếu %q: %s", want, out)
+			t.Fatalf("log is missing %q: %s", want, out)
 		}
 	}
 	for _, leak := range []string{"SENSITIVE-CUST", "secret-idem-key", "abc123"} {
 		if strings.Contains(out, leak) {
-			t.Fatalf("log lộ %q: %s", leak, out)
+			t.Fatalf("log leaks %q: %s", leak, out)
 		}
 	}
 }

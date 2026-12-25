@@ -1,5 +1,5 @@
-// Package worker xử lý outbox: claim theo lô, gọi Handler, rồi chốt DONE / hẹn retry /
-// DEAD. Giao hàng là at-least-once nên Handler phải idempotent.
+// Package worker processes the outbox: claim in batches, call the Handler, then finalize DONE / schedule a retry /
+// DEAD. Delivery is at-least-once, so the Handler must be idempotent.
 package worker
 
 import (
@@ -17,13 +17,13 @@ import (
 
 type Event = store.OutboxEvent
 
-// Handler thực hiện tác dụng phụ cho một event. Trả lỗi = thất bại, worker sẽ retry
-// với backoff. Nó có thể bị gọi lại cho cùng event (xem ClaimBatch), nên phải idempotent.
+// Handler performs the side effect for one event. Returning an error = failure, the worker retries
+// with backoff. It may be called again for the same event (see ClaimBatch), so it must be idempotent.
 type Handler interface {
 	Handle(ctx context.Context, ev Event) error
 }
 
-// Queue khai báo phía consumer đúng những gì worker cần; *store.OutboxRepo thoả sẵn.
+// Queue declares on the consumer side exactly what the worker needs; *store.OutboxRepo satisfies it.
 type Queue interface {
 	ClaimBatch(ctx context.Context, limit int, lease time.Duration, now time.Time) ([]store.OutboxEvent, error)
 	MarkDone(ctx context.Context, ev store.OutboxEvent) error
@@ -35,23 +35,23 @@ const (
 	defaultBackoffBase     = time.Second
 	defaultBackoffMax      = 5 * time.Minute
 	defaultShutdownTimeout = 30 * time.Second
-	forceStopGrace         = 5 * time.Second  // chờ thêm sau khi ép huỷ job quá hạn shutdown
-	dbCallTimeout          = 10 * time.Second // trần cho claim/mark, chạy cả khi ctx đã huỷ
+	forceStopGrace         = 5 * time.Second  // extra wait after force-cancelling jobs past the shutdown deadline
+	dbCallTimeout          = 10 * time.Second // cap for claim/mark, applies even when ctx is already cancelled
 	maxLastErrorLen        = 1000
 )
 
 type Config struct {
-	Concurrency  int           // số job chạy đồng thời tối đa
-	MaxAttempts  int           // lần thử tối đa; hết thì DEAD
-	PollInterval time.Duration // nghỉ giữa các lần claim khi không có job
-	Lease        time.Duration // thời gian giữ dòng trước khi coi worker đã chết
+	Concurrency  int           // max number of jobs running concurrently
+	MaxAttempts  int           // max tries; once exhausted the row is DEAD
+	PollInterval time.Duration // pause between claims when there are no jobs
+	Lease        time.Duration // how long a row is held before the worker is considered dead
 
-	BackoffBase     time.Duration // mặc định 1s
-	BackoffMax      time.Duration // mặc định 5m
-	ShutdownTimeout time.Duration // chờ job đang chạy khi dừng; mặc định 30s
+	BackoffBase     time.Duration // default 1s
+	BackoffMax      time.Duration // default 5m
+	ShutdownTimeout time.Duration // wait for running jobs on stop; default 30s
 
-	Now  func() time.Time // nil = time.Now; inject để test điều khiển lịch retry/lease
-	Rand func() float64   // nil = math/rand/v2; nguồn jitter
+	Now  func() time.Time // nil = time.Now; inject so tests control the retry/lease schedule
+	Rand func() float64   // nil = math/rand/v2; jitter source
 }
 
 type Worker struct {
@@ -90,11 +90,11 @@ func New(q Queue, h Handler, cfg Config, log *slog.Logger) (*Worker, error) {
 	return &Worker{q: q, h: h, cfg: cfg, log: log}, nil
 }
 
-// Run claim và xử lý đến khi ctx bị huỷ. Khi dừng: không claim thêm, đợi job đang chạy
-// tối đa ShutdownTimeout, quá hạn thì huỷ ctx của handler. Job không kịp chốt vẫn an
-// toàn vì lease hết hạn sẽ được claim lại. Lỗi DB tạm thời chỉ log rồi thử lại.
+// Run claims and processes until ctx is cancelled. On stop: no more claims, wait for running jobs
+// up to ShutdownTimeout, then cancel the handler's ctx. A job that cannot finalize is still
+// safe because the lease expires and the row is claimed again. Transient DB errors are only logged, then retried.
 func (w *Worker) Run(ctx context.Context) error {
-	// Handler dùng ctx riêng: huỷ ctx của Run không được giết job đang chạy giữa chừng.
+	// The Handler uses its own ctx: cancelling Run's ctx must not kill a job midway.
 	jobCtx, cancelJobs := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelJobs()
 
@@ -116,7 +116,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.log.Error("worker: claim failed", "err", err)
 		}
 		for _, ev := range evs {
-			slots <- struct{}{} // chỉ vòng lặp này thêm vào nên không bao giờ chặn
+			slots <- struct{}{} // only this loop adds to it, so it never blocks
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -135,8 +135,8 @@ func (w *Worker) Run(ctx context.Context) error {
 	return w.drain(&wg, cancelJobs)
 }
 
-// claim chạy không phụ thuộc ctx của Run: huỷ giữa chừng có thể để dòng PROCESSING
-// mà không ai giữ, chỉ được cứu lại sau khi lease hết hạn.
+// claim runs independently of Run's ctx: cancelling midway could leave a PROCESSING row
+// that nobody holds, rescued only after the lease expires.
 func (w *Worker) claim(ctx context.Context, limit int) ([]store.OutboxEvent, error) {
 	if ctx.Err() != nil {
 		return nil, nil
@@ -166,8 +166,8 @@ func (w *Worker) drain(wg *sync.WaitGroup, cancelJobs context.CancelFunc) error 
 }
 
 func (w *Worker) process(ctx context.Context, ev Event) {
-	// Dòng đã hết lease quá nhiều lần: nhiều khả năng chính nó làm chết worker (poison),
-	// chốt DEAD thay vì chạy lại vô hạn.
+	// A row whose lease expired too many times: most likely it is what kills the worker (poison),
+	// finalize it as DEAD instead of rerunning forever.
 	if ev.Attempts > w.cfg.MaxAttempts {
 		w.finish(ev, func(c context.Context) error {
 			return w.q.MarkDead(c, ev, "lease expired too many times without completing")
@@ -186,8 +186,8 @@ func (w *Worker) process(ctx context.Context, ev Event) {
 	}
 }
 
-// finish ghi trạng thái (không phụ thuộc ctx đã huỷ, có trần thời gian) và log kết quả.
-// Ghi lỗi không retry tại chỗ: dòng còn PROCESSING sẽ được claim lại khi lease hết hạn.
+// finish writes the state (independent of a cancelled ctx, with a time cap) and logs the result.
+// A write error is not retried in place: the row stays PROCESSING and is claimed again when the lease expires.
 func (w *Worker) finish(ev Event, record func(context.Context) error) {
 	dbCtx, cancel := dbContext(context.Background())
 	defer cancel()
@@ -222,7 +222,7 @@ func sleep(ctx context.Context, d time.Duration) {
 	}
 }
 
-// sanitizeError cắt gọn và loại byte Postgres không nhận (NUL, UTF-8 hỏng do cắt giữa rune).
+// sanitizeError truncates and strips bytes Postgres rejects (NUL, UTF-8 broken by cutting mid-rune).
 func sanitizeError(err error) string {
 	s := err.Error()
 	if len(s) > maxLastErrorLen {

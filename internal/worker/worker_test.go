@@ -18,14 +18,14 @@ import (
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// fakeClock cho test điều khiển lịch retry/lease mà không chờ thật.
+// fakeClock lets tests control the retry/lease schedule without real waiting.
 type fakeClock struct {
 	mu sync.Mutex
 	t  time.Time
 }
 
 func newFakeClock() *fakeClock {
-	// Phải sau now() của DB, nếu không dòng vừa seed chưa "đến hạn" theo đồng hồ giả.
+	// Must be after the DB's now(), otherwise freshly seeded rows are not "due" by the fake clock.
 	return &fakeClock{t: time.Now().Add(time.Hour).Truncate(time.Microsecond)}
 }
 func (c *fakeClock) Now() time.Time  { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
@@ -59,7 +59,7 @@ func (e env) cfg(clock *fakeClock) Config {
 	return c
 }
 
-// start chạy worker nền; stop huỷ ctx và trả lỗi của Run.
+// start runs the worker in the background; stop cancels ctx and returns Run's error.
 func start(t *testing.T, e env, cfg Config, h Handler) (stop func() error) {
 	t.Helper()
 	w, err := New(e.outbox, h, cfg, quiet)
@@ -116,7 +116,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	t.Fatalf("timeout chờ: %s", what)
+	t.Fatalf("timed out waiting for: %s", what)
 }
 
 func (e env) waitFor(t *testing.T, what string, pred func(r row) bool) row {
@@ -146,7 +146,7 @@ func TestOrderIsProcessedWhenHandlerSucceeds(t *testing.T) {
 func TestRetriesFollowBackoffScheduleThenSucceed(t *testing.T) {
 	e := newEnv(t, 1)
 	clock := newFakeClock()
-	cfg := e.cfg(clock) // rand cố định 0.5 => Backoff(n) tất định
+	cfg := e.cfg(clock) // fixed rand 0.5 => deterministic Backoff(n)
 	var calls atomic.Int32
 	h := handlerFunc(func(context.Context, Event) error {
 		if calls.Add(1) <= 2 {
@@ -157,7 +157,7 @@ func TestRetriesFollowBackoffScheduleThenSucceed(t *testing.T) {
 	start(t, e, cfg, h)
 
 	for attempt := 1; attempt <= 2; attempt++ {
-		r := e.waitFor(t, "retry được hẹn lịch", func(r row) bool { return r.Status == "PENDING" && r.Attempts == attempt })
+		r := e.waitFor(t, "retry scheduled", func(r row) bool { return r.Status == "PENDING" && r.Attempts == attempt })
 		want := clock.Now().Add(Backoff(attempt, cfg.BackoffBase, cfg.BackoffMax, cfg.Rand))
 		if !r.Next.Equal(want) {
 			t.Fatalf("attempt %d: next_attempt_at=%v want %v", attempt, r.Next, want)
@@ -165,9 +165,9 @@ func TestRetriesFollowBackoffScheduleThenSucceed(t *testing.T) {
 		if r.LastErr == nil || *r.LastErr != "external down" {
 			t.Fatalf("last_error=%v", r.LastErr)
 		}
-		time.Sleep(30 * time.Millisecond) // chưa tới hạn thì handler không được chạy lại
+		time.Sleep(30 * time.Millisecond) // before the due time the handler must not run again
 		if got := int(calls.Load()); got != attempt {
-			t.Fatalf("handler chạy %d lần trước hạn retry, want %d", got, attempt)
+			t.Fatalf("handler ran %d times before the retry was due, want %d", got, attempt)
 		}
 		clock.Set(r.Next)
 	}
@@ -186,9 +186,9 @@ func TestPersistentFailureEndsDeadAndOrderFailed(t *testing.T) {
 		return errors.New("always broken")
 	})
 	cfg := e.cfg(clock)
-	cfg.Lease = 1000 * 24 * time.Hour // đồng hồ nhảy 1h/5ms không được làm lease hết hạn
+	cfg.Lease = 1000 * 24 * time.Hour // a clock jumping 1h/5ms must not make the lease expire
 	start(t, e, cfg, h)
-	go func() { // nhảy qua mọi hạn retry; dừng khi test kết thúc
+	go func() { // jumps past every retry deadline; stops when the test ends
 		for ctx := t.Context(); ctx.Err() == nil; time.Sleep(5 * time.Millisecond) {
 			clock.Set(clock.Now().Add(time.Hour))
 		}
@@ -226,14 +226,14 @@ func TestParallelWorkersHandleEachRowExactlyOnce(t *testing.T) {
 		mu.Lock()
 		seen[ev.ID]++
 		mu.Unlock()
-		time.Sleep(time.Millisecond) // giữ job đủ lâu để các goroutine thật sự chồng nhau
+		time.Sleep(time.Millisecond) // hold the job long enough for goroutines to really overlap
 		return nil
 	})
-	// Hai Worker độc lập (như hai process) tranh cùng một bảng.
+	// Two independent Workers (like two processes) compete for the same table.
 	start(t, e, cfg, h)
 	start(t, e, cfg, h)
 
-	eventually(t, "mọi dòng DONE", func() bool {
+	eventually(t, "all rows DONE", func() bool {
 		for _, r := range e.rows(t) {
 			if r.Status != "DONE" {
 				return false
@@ -256,7 +256,7 @@ func TestParallelWorkersHandleEachRowExactlyOnce(t *testing.T) {
 func TestExpiredLeaseFromDeadWorkerIsReclaimed(t *testing.T) {
 	e := newEnv(t, 1)
 	clock := newFakeClock()
-	// Worker "chết" claim rồi biến mất, không bao giờ Mark.
+	// A "dead" Worker claims then vanishes, never calling Mark.
 	dead, err := e.outbox.ClaimBatch(context.Background(), 1, 30*time.Second, clock.Now())
 	if err != nil || len(dead) != 1 {
 		t.Fatalf("setup claim: %d %v", len(dead), err)
@@ -267,7 +267,7 @@ func TestExpiredLeaseFromDeadWorkerIsReclaimed(t *testing.T) {
 
 	time.Sleep(30 * time.Millisecond)
 	if calls.Load() != 0 {
-		t.Fatal("lease còn hạn mà dòng đã bị nhận lại")
+		t.Fatal("the row was claimed again while the lease is still valid")
 	}
 	clock.Set(clock.Now().Add(31 * time.Second))
 	r := e.waitFor(t, "DONE sau reclaim", func(r row) bool { return r.Status == "DONE" })
@@ -281,7 +281,7 @@ func TestRowThatKeepsExpiringLeaseGoesDeadWithoutHandling(t *testing.T) {
 	clock := newFakeClock()
 	cfg := e.cfg(clock)
 	cfg.MaxAttempts = 2
-	for i := 0; i < 2; i++ { // 2 worker liên tiếp chết giữa chừng
+	for i := 0; i < 2; i++ { // 2 workers in a row die midway
 		if evs, err := e.outbox.ClaimBatch(context.Background(), 1, time.Second, clock.Now()); err != nil || len(evs) != 1 {
 			t.Fatalf("setup claim %d: %v", i, err)
 		}
@@ -292,7 +292,7 @@ func TestRowThatKeepsExpiringLeaseGoesDeadWithoutHandling(t *testing.T) {
 
 	r := e.waitFor(t, "DEAD", func(r row) bool { return r.Status == "DEAD" })
 	if calls.Load() != 0 || r.Order != "FAILED" || r.Attempts != 3 {
-		t.Fatalf("calls=%d order=%s attempts=%d, poison row phải bị chốt mà không chạy handler", calls.Load(), r.Order, r.Attempts)
+		t.Fatalf("calls=%d order=%s attempts=%d, poison row must be finalized without running the handler", calls.Load(), r.Order, r.Attempts)
 	}
 }
 
@@ -321,7 +321,7 @@ func TestShutdownWaitsForInFlightJobAndLosesNothing(t *testing.T) {
 	cancel()
 	select {
 	case err := <-done:
-		t.Fatalf("Run trả về (%v) khi job còn đang chạy", err)
+		t.Fatalf("Run returned (%v) while a job is still running", err)
 	case <-time.After(50 * time.Millisecond):
 	}
 	close(release)
@@ -330,7 +330,7 @@ func TestShutdownWaitsForInFlightJobAndLosesNothing(t *testing.T) {
 	}
 
 	if calls.Load() != 1 {
-		t.Fatalf("sau shutdown handler chạy %d lần, want 1 (không nhận job mới)", calls.Load())
+		t.Fatalf("after shutdown the handler ran %d times, want 1 (no new jobs accepted)", calls.Load())
 	}
 	var done1, pending int
 	for _, r := range e.rows(t) {
@@ -340,7 +340,7 @@ func TestShutdownWaitsForInFlightJobAndLosesNothing(t *testing.T) {
 		case "PENDING":
 			pending++
 		default:
-			t.Fatalf("dòng kẹt ở %s sau shutdown", r.Status)
+			t.Fatalf("row stuck at %s after shutdown", r.Status)
 		}
 	}
 	if done1 != 1 || pending != 4 {
@@ -355,7 +355,7 @@ func TestShutdownTimeoutCancelsStuckJobAndReleasesRow(t *testing.T) {
 	started := make(chan struct{})
 	h := handlerFunc(func(ctx context.Context, _ Event) error {
 		close(started)
-		<-ctx.Done() // chỉ thoát khi worker ép huỷ sau ShutdownTimeout
+		<-ctx.Done() // exits only when the worker force-cancels after ShutdownTimeout
 		return ctx.Err()
 	})
 	w, err := New(e.outbox, h, cfg, quiet)
@@ -374,11 +374,11 @@ func TestShutdownTimeoutCancelsStuckJobAndReleasesRow(t *testing.T) {
 			t.Fatalf("Run = %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Run không dừng sau ShutdownTimeout")
+		t.Fatal("Run did not stop after ShutdownTimeout")
 	}
 	r := e.rows(t)[0]
 	if r.Status != "PENDING" || r.Attempts != 1 || r.LastErr == nil {
-		t.Fatalf("row=%+v, want PENDING được hẹn retry với last_error", r)
+		t.Fatalf("row=%+v, want PENDING with a scheduled retry and last_error", r)
 	}
 }
 
@@ -400,40 +400,40 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 		})
 	}
 	if _, err := New(nil, SimulatedHandler{}, good, quiet); err != nil {
-		t.Fatalf("config hợp lệ bị từ chối: %v", err)
+		t.Fatalf("valid config was rejected: %v", err)
 	}
 }
 
 func TestSimulatedHandler(t *testing.T) {
 	ctx := context.Background()
 	if err := (SimulatedHandler{}).Handle(ctx, Event{}); err != nil {
-		t.Fatalf("FailRate 0 phải luôn thành công: %v", err)
+		t.Fatalf("FailRate 0 must always succeed: %v", err)
 	}
 	if err := (SimulatedHandler{FailRate: 1}).Handle(ctx, Event{}); err == nil {
-		t.Fatal("FailRate 1 phải luôn lỗi")
+		t.Fatal("FailRate 1 must always fail")
 	}
 	h := SimulatedHandler{FailRate: 0.3, Rand: func() float64 { return 0.29 }}
 	if h.Handle(ctx, Event{}) == nil {
-		t.Fatal("rand 0.29 < 0.3 phải lỗi")
+		t.Fatal("rand 0.29 < 0.3 must fail")
 	}
 	h.Rand = func() float64 { return 0.3 }
 	if err := h.Handle(ctx, Event{}); err != nil {
-		t.Fatalf("rand 0.3 không < 0.3 phải thành công: %v", err)
+		t.Fatalf("rand 0.3 is not < 0.3 so it must succeed: %v", err)
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if err := (SimulatedHandler{Delay: time.Hour}).Handle(cctx, Event{}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Delay phải tôn trọng ctx: %v", err)
+		t.Fatalf("Delay must honor ctx: %v", err)
 	}
 }
 
 func TestSanitizeErrorKeepsPostgresAcceptableText(t *testing.T) {
-	long := errors.New(strings.Repeat("é", 800)) // 1600 byte: cắt ở 1000 sẽ rơi giữa rune
+	long := errors.New(strings.Repeat("é", 800)) // 1600 bytes: cutting at 1000 lands mid-rune
 	got := sanitizeError(long)
 	if !utf8.ValidString(got) || len(got) > maxLastErrorLen {
 		t.Fatalf("valid=%v len=%d", utf8.ValidString(got), len(got))
 	}
 	if got := sanitizeError(errors.New("a\x00b")); got != "ab" {
-		t.Fatalf("NUL phải bị loại, got %q", got)
+		t.Fatalf("NUL must be stripped, got %q", got)
 	}
 }

@@ -9,12 +9,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrLeaseLost: dòng outbox không còn thuộc lần claim này (lease hết hạn và đã bị
-// worker khác claim lại, hoặc đã được chốt). Caller bỏ kết quả của mình, không retry.
+// ErrLeaseLost: the outbox row no longer belongs to this claim (the lease expired and it was claimed
+// again by another worker, or it was already finalized). The caller discards its result, no retry.
 var ErrLeaseLost = errors.New("store: outbox lease lost")
 
-// OutboxEvent là một dòng outbox đã được claim. Attempts là số lần claim tính cả lần
-// này và đóng vai trò fencing token: Mark* chỉ ghi được khi nó còn khớp với DB.
+// OutboxEvent is one claimed outbox row. Attempts is the number of claims including
+// this one and acts as a fencing token: Mark* only writes while it still matches the DB.
 type OutboxEvent struct {
 	ID        int64
 	OrderID   string
@@ -29,13 +29,13 @@ type OutboxRepo struct {
 
 func NewOutboxRepo(pool *pgxpool.Pool) *OutboxRepo { return &OutboxRepo{pool: pool} }
 
-// ClaimBatch lấy tối đa limit dòng đến hạn trong MỘT câu lệnh (một transaction):
-// FOR UPDATE SKIP LOCKED để nhiều worker không bao giờ nhận cùng một dòng, rồi đặt
-// PROCESSING + locked_until = now+lease và attempts+1.
+// ClaimBatch takes up to limit due rows in ONE statement (one transaction):
+// FOR UPDATE SKIP LOCKED so multiple workers never receive the same row, then sets
+// PROCESSING + locked_until = now+lease and attempts+1.
 //
-// Dòng PROCESSING có locked_until <= now (worker chết giữa chừng) cũng được nhận lại,
-// nên giao hàng là at-least-once: handler có thể chạy nhiều hơn một lần cho một event
-// và phải idempotent. now do caller truyền vào để test điều khiển được đồng hồ.
+// PROCESSING rows with locked_until <= now (worker died midway) are also claimed again,
+// so delivery is at-least-once: a handler may run more than once for an event
+// and must be idempotent. now is passed in by the caller so tests can control the clock.
 func (r *OutboxRepo) ClaimBatch(ctx context.Context, limit int, lease time.Duration, now time.Time) ([]OutboxEvent, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH picked AS (
@@ -70,21 +70,21 @@ func (r *OutboxRepo) ClaimBatch(ctx context.Context, limit int, lease time.Durat
 	return evs, nil
 }
 
-// MarkDone chốt event DONE và đặt đơn PROCESSED trong cùng transaction.
+// MarkDone finalizes the event as DONE and sets the order to PROCESSED in the same transaction.
 func (r *OutboxRepo) MarkDone(ctx context.Context, ev OutboxEvent) error {
 	return r.finish(ctx, ev, "PROCESSED",
 		`UPDATE outbox SET status = 'DONE', locked_until = NULL, last_error = NULL, updated_at = now()
 		 WHERE id = $1 AND status = 'PROCESSING' AND attempts = $2`)
 }
 
-// MarkDead chốt event DEAD (hết lượt retry) và đặt đơn FAILED trong cùng transaction.
+// MarkDead finalizes the event as DEAD (retries exhausted) and sets the order to FAILED in the same transaction.
 func (r *OutboxRepo) MarkDead(ctx context.Context, ev OutboxEvent, lastError string) error {
 	return r.finish(ctx, ev, "FAILED",
 		`UPDATE outbox SET status = 'DEAD', locked_until = NULL, last_error = $3, updated_at = now()
 		 WHERE id = $1 AND status = 'PROCESSING' AND attempts = $2`, lastError)
 }
 
-// MarkRetry trả event về PENDING, hẹn thử lại lúc nextAttemptAt.
+// MarkRetry returns the event to PENDING, scheduling a retry at nextAttemptAt.
 func (r *OutboxRepo) MarkRetry(ctx context.Context, ev OutboxEvent, nextAttemptAt time.Time, lastError string) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE outbox
@@ -100,9 +100,9 @@ func (r *OutboxRepo) MarkRetry(ctx context.Context, ev OutboxEvent, nextAttemptA
 	return nil
 }
 
-// finish chạy update outbox (query nhận $1=id, $2=attempts, thêm args từ $3) rồi đổi trạng
-// thái đơn trong cùng transaction: hoặc cả hai cùng đổi hoặc không gì đổi.
-// 0 dòng outbox bị ảnh hưởng nghĩa là lease đã mất.
+// finish runs the outbox update (query takes $1=id, $2=attempts, extra args from $3) then changes the order
+// status in the same transaction: either both change or nothing does.
+// 0 outbox rows affected means the lease was lost.
 func (r *OutboxRepo) finish(ctx context.Context, ev OutboxEvent, orderStatus, query string, args ...any) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

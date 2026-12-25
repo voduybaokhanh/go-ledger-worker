@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// NewRouter ghép route + middleware. Route lạ trả 404 cùng error shape với phần còn lại.
+// NewRouter wires routes + middleware. Unknown routes return 404 with the same error shape as the rest.
 func NewRouter(repo OrderRepository, log *slog.Logger) http.Handler {
 	h := &ordersHandler{repo: repo, log: log}
 	mux := http.NewServeMux()

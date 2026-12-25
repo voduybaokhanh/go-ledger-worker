@@ -1,4 +1,4 @@
-// Package store là tầng truy cập Postgres: pool, migration và repository.
+// Package store is the Postgres access layer: pool, migrations and repositories.
 package store
 
 import (
@@ -16,7 +16,7 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
-// migrationLockKey là khoá advisory để 2 process không migrate cùng lúc.
+// migrationLockKey is the advisory lock key so 2 processes do not migrate at the same time.
 const migrationLockKey int64 = 0x6c6564676572 // "ledger"
 
 type Store struct {
@@ -39,8 +39,8 @@ func (s *Store) Pool() *pgxpool.Pool { return s.pool }
 
 func (s *Store) Close() { s.pool.Close() }
 
-// Migrate áp dụng các file migrations/*.sql chưa chạy, theo thứ tự tên file,
-// trong một transaction duy nhất: lỗi giữa chừng thì không có gì được áp dụng.
+// Migrate applies migrations/*.sql files that have not run yet, in file name order,
+// inside a single transaction: on a mid-way error nothing is applied.
 func (s *Store) Migrate(ctx context.Context) error {
 	entries, err := fs.ReadDir(migrationFS, "migrations")
 	if err != nil {
@@ -91,7 +91,7 @@ func applyMigration(ctx context.Context, tx pgx.Tx, name string) error {
 	if err != nil {
 		return fmt.Errorf("store: read migration %s: %w", name, err)
 	}
-	// Không truyền tham số => pgx dùng simple protocol, cho phép nhiều câu lệnh.
+	// No arguments => pgx uses the simple protocol, which allows multiple statements.
 	if _, err := tx.Exec(ctx, string(sql)); err != nil {
 		return fmt.Errorf("store: apply migration %s: %w", name, err)
 	}

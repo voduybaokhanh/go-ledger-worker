@@ -1,4 +1,4 @@
-// Package httpapi là tầng HTTP: parse + validate input, gọi repo, định dạng phản hồi.
+// Package httpapi is the HTTP layer: parse + validate input, call the repo, format the response.
 package httpapi
 
 import (
@@ -9,7 +9,7 @@ import (
 	"net/http"
 )
 
-// Mã lỗi ổn định cho client; message chỉ để người đọc.
+// Stable error codes for clients; the message is for humans only.
 const (
 	codeValidation   = "VALIDATION_ERROR"
 	codeNotFound     = "NOT_FOUND"
@@ -31,7 +31,7 @@ type errorPayload struct {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
-		// Chỉ xảy ra khi DTO sai kiểu: lỗi lập trình, không phải input.
+		// Only happens when the DTO has a wrong type: a programming error, not bad input.
 		slog.Error("marshal response", "err", err)
 		status, body = http.StatusInternalServerError,
 			[]byte(`{"error":{"code":"`+codeInternal+`","message":"`+internalErrorMsg+`"}}`)
@@ -45,9 +45,9 @@ func writeError(w http.ResponseWriter, status int, code, message string, details
 	writeJSON(w, status, errorBody{Error: errorPayload{Code: code, Message: message, Details: details}})
 }
 
-// writeInternal log lỗi đầy đủ phía server, client chỉ nhận thông báo chung.
-// Client tự ngắt kết nối (context.Canceled) không phải lỗi của server nên chỉ log Debug,
-// tránh nhiễu cảnh báo; response vẫn ghi cho đủ luồng dù không còn ai đọc.
+// writeInternal logs the full error server-side; the client only gets a generic message.
+// A client that disconnects on its own (context.Canceled) is not a server fault, so it is only logged at Debug
+// to avoid noisy warnings; the response is still written to complete the flow even though nobody reads it.
 func writeInternal(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	if errors.Is(err, context.Canceled) {
 		log.Debug("client canceled request", "method", r.Method, "path", r.URL.Path)

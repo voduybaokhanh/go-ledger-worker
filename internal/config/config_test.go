@@ -71,7 +71,7 @@ func TestLoadWorkerRejectsBadValues(t *testing.T) {
 		{"WORKER_MAX_ATTEMPTS", "x"},
 		{"WORKER_POLL_INTERVAL", "0s"},
 		{"WORKER_POLL_INTERVAL", "-5s"},
-		{"WORKER_POLL_INTERVAL", "200"}, // thiếu đơn vị
+		{"WORKER_POLL_INTERVAL", "200"}, // missing unit
 		{"WORKER_LEASE", "0"},
 		{"WORKER_LEASE", "soon"},
 	}
@@ -84,7 +84,7 @@ func TestLoadWorkerRejectsBadValues(t *testing.T) {
 				t.Fatal("want error")
 			}
 			if !strings.Contains(err.Error(), tc.env) {
-				t.Fatalf("lỗi phải nêu tên biến %s: %v", tc.env, err)
+				t.Fatalf("error must name the variable %s: %v", tc.env, err)
 			}
 		})
 	}

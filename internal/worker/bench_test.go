@@ -10,11 +10,11 @@ import (
 	"github.com/voduybaokhanh/go-ledger-worker/internal/testdb"
 )
 
-// BenchmarkWorkerThroughput đo job/giây của cả vòng claim -> handler -> chốt DONE trên
-// Postgres thật, với SimulatedHandler không độ trễ (đo chi phí hạ tầng, không đo handler).
-// Mỗi vòng seed 5000 dòng rồi chạy đến khi hết; kết quả nằm ở metric "jobs/s".
+// BenchmarkWorkerThroughput measures jobs/second of the whole claim -> handler -> finalize DONE loop on
+// real Postgres, with a zero-latency SimulatedHandler (measures infrastructure cost, not the handler).
+// Each iteration seeds 5000 rows then runs until drained; the result is in the "jobs/s" metric.
 //
-// Chạy (cần TEST_DATABASE_URL):
+// Run (needs TEST_DATABASE_URL):
 //
 //	go test ./internal/worker -run '^$' -bench WorkerThroughput -benchtime 3x
 func BenchmarkWorkerThroughput(b *testing.B) {
@@ -65,5 +65,5 @@ func waitAllDone(b *testing.B, s *store.Store, want int) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	b.Fatal("timeout chờ benchmark xử lý hết outbox")
+	b.Fatal("timed out waiting for the benchmark to drain the outbox")
 }

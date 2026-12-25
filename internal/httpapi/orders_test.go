@@ -63,7 +63,7 @@ func TestReplaySameKeyAndPayloadReturnsOriginalWith200(t *testing.T) {
 	h, _ := newTestHandler(t)
 	first := decode[orderJSON](t, postOrder(h, "k1", validBody))
 
-	// Cùng nội dung, khác thứ tự key và whitespace: hash canonical phải khớp.
+	// Same content, different key order and whitespace: the canonical hash must match.
 	reordered := ` { "currency" : "USD", "amountCents": 1500,
 	  "customerId":"cust-1" } `
 	rec := postOrder(h, "k1", reordered)
@@ -91,10 +91,10 @@ func TestIdempotencyKeyHeader(t *testing.T) {
 		headers map[string]string
 		status  int
 	}{
-		"thiếu header":       {nil, http.StatusBadRequest},
-		"header rỗng":        {map[string]string{"Idempotency-Key": ""}, http.StatusBadRequest},
-		"dài 256 ký tự":      {map[string]string{"Idempotency-Key": strings.Repeat("a", 256)}, http.StatusBadRequest},
-		"dài đúng 255 ký tự": {map[string]string{"Idempotency-Key": strings.Repeat("a", 255)}, http.StatusCreated},
+		"missing header":              {nil, http.StatusBadRequest},
+		"empty header":                {map[string]string{"Idempotency-Key": ""}, http.StatusBadRequest},
+		"256 characters long":         {map[string]string{"Idempotency-Key": strings.Repeat("a", 256)}, http.StatusBadRequest},
+		"exactly 255 characters long": {map[string]string{"Idempotency-Key": strings.Repeat("a", 255)}, http.StatusCreated},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -112,36 +112,36 @@ func TestIdempotencyKeyHeader(t *testing.T) {
 func TestCreateValidation(t *testing.T) {
 	h, _ := newTestHandler(t)
 	cases := map[string]string{
-		"customerId rỗng":                  `{"customerId":"","amountCents":100,"currency":"USD"}`,
-		"customerId toàn khoảng trắng":     `{"customerId":"   ","amountCents":100,"currency":"USD"}`,
-		"customerId thiếu":                 `{"amountCents":100,"currency":"USD"}`,
-		"customerId dài 65":                `{"customerId":"` + strings.Repeat("a", 65) + `","amountCents":100,"currency":"USD"}`,
-		"amount bằng 0":                    `{"customerId":"c","amountCents":0,"currency":"USD"}`,
-		"amount âm":                        `{"customerId":"c","amountCents":-5,"currency":"USD"}`,
-		"amount vượt giới hạn":             `{"customerId":"c","amountCents":10000000001,"currency":"USD"}`,
-		"customerId chứa NUL":              `{"customerId":"a\u0000b","amountCents":100,"currency":"USD"}`,
-		"customerId chứa ký tự điều khiển": `{"customerId":"a\nb","amountCents":100,"currency":"USD"}`,
-		"amount thiếu":                     `{"customerId":"c","currency":"USD"}`,
-		"amount là chuỗi":                  `{"customerId":"c","amountCents":"100","currency":"USD"}`,
-		"amount là số thực":                `{"customerId":"c","amountCents":10.5,"currency":"USD"}`,
-		"currency chữ thường":              `{"customerId":"c","amountCents":100,"currency":"usd"}`,
-		"currency 2 ký tự":                 `{"customerId":"c","amountCents":100,"currency":"US"}`,
-		"currency 4 ký tự":                 `{"customerId":"c","amountCents":100,"currency":"USDX"}`,
-		"currency có chữ số":               `{"customerId":"c","amountCents":100,"currency":"U5D"}`,
-		"currency thiếu":                   `{"customerId":"c","amountCents":100}`,
-		"field lạ":                         `{"customerId":"c","amountCents":100,"currency":"USD","status":"PROCESSED"}`,
-		"JSON rác":                         `{not json`,
-		"body rỗng":                        ``,
-		"không phải object":                `[1,2]`,
-		"hai object liền nhau":             validBody + validBody,
-		"rác sau object":                   validBody + ` trailing`,
+		"customerId empty":                      `{"customerId":"","amountCents":100,"currency":"USD"}`,
+		"customerId all whitespace":             `{"customerId":"   ","amountCents":100,"currency":"USD"}`,
+		"customerId missing":                    `{"amountCents":100,"currency":"USD"}`,
+		"customerId 65 characters long":         `{"customerId":"` + strings.Repeat("a", 65) + `","amountCents":100,"currency":"USD"}`,
+		"amount is 0":                           `{"customerId":"c","amountCents":0,"currency":"USD"}`,
+		"amount negative":                       `{"customerId":"c","amountCents":-5,"currency":"USD"}`,
+		"amount over the limit":                 `{"customerId":"c","amountCents":10000000001,"currency":"USD"}`,
+		"customerId contains NUL":               `{"customerId":"a\u0000b","amountCents":100,"currency":"USD"}`,
+		"customerId contains control character": `{"customerId":"a\nb","amountCents":100,"currency":"USD"}`,
+		"amount missing":                        `{"customerId":"c","currency":"USD"}`,
+		"amount is a string":                    `{"customerId":"c","amountCents":"100","currency":"USD"}`,
+		"amount is a float":                     `{"customerId":"c","amountCents":10.5,"currency":"USD"}`,
+		"currency lowercase":                    `{"customerId":"c","amountCents":100,"currency":"usd"}`,
+		"currency 2 characters":                 `{"customerId":"c","amountCents":100,"currency":"US"}`,
+		"currency 4 characters":                 `{"customerId":"c","amountCents":100,"currency":"USDX"}`,
+		"currency contains a digit":             `{"customerId":"c","amountCents":100,"currency":"U5D"}`,
+		"currency missing":                      `{"customerId":"c","amountCents":100}`,
+		"unknown field":                         `{"customerId":"c","amountCents":100,"currency":"USD","status":"PROCESSED"}`,
+		"garbage JSON":                          `{not json`,
+		"empty body":                            ``,
+		"not an object":                         `[1,2]`,
+		"two adjacent objects":                  validBody + validBody,
+		"garbage after object":                  validBody + ` trailing`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			assertError(t, postOrder(h, "k-"+name, body), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 		})
 	}
-	// Không đơn nào được tạo từ các request lỗi.
+	// No order may be created from the failed requests.
 	if total := decode[listJSON](t, do(h, http.MethodGet, "/api/orders", "", nil)).Pagination.TotalItems; total != 0 {
 		t.Fatalf("totalItems=%d want 0", total)
 	}
@@ -157,7 +157,7 @@ func TestCreateBodyBoundaries(t *testing.T) {
 		`{"customerId":"`+strings.Repeat("a", 64)+`","amountCents":10000000000,"currency":"ZZZ"}`,
 		map[string]string{"Idempotency-Key": "edge"})
 	if edge.Code != http.StatusCreated {
-		t.Fatalf("giá trị biên hợp lệ bị từ chối: status=%d body=%s", edge.Code, edge.Body.String())
+		t.Fatalf("valid boundary value was rejected: status=%d body=%s", edge.Code, edge.Body.String())
 	}
 }
 
@@ -183,7 +183,7 @@ func TestListPagination(t *testing.T) {
 	}{
 		{"?pageSize=2&page=1", 2, 3, 1, 2},
 		{"?pageSize=2&page=3", 1, 3, 3, 2},
-		{"?pageSize=2&page=4", 0, 3, 4, 2}, // vượt trang cuối: data rỗng, không lỗi
+		{"?pageSize=2&page=4", 0, 3, 4, 2}, // past the last page: empty data, no error
 		{"?pageSize=100", 5, 1, 1, 100},
 		{"?pageSize=1", 1, 5, 1, 1},
 		{"?status=PENDING&pageSize=10", 5, 1, 1, 10},
@@ -196,7 +196,7 @@ func TestListPagination(t *testing.T) {
 				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 			}
 			if strings.Contains(rec.Body.String(), `"data":null`) {
-				t.Fatalf("data phải là [] chứ không phải null: %s", rec.Body.String())
+				t.Fatalf("data must be [] not null: %s", rec.Body.String())
 			}
 			l := decode[listJSON](t, rec)
 			if len(l.Data) != c.wantLen || l.Pagination.TotalPages != c.wantPages ||
@@ -216,8 +216,8 @@ func TestListRejectsInvalidQuery(t *testing.T) {
 	}
 }
 
-// failingRepo mô phỏng lỗi hạ tầng; chỉ có ở test vì không có cách ép repo thật
-// trả lỗi chứa chi tiết SQL một cách ổn định.
+// failingRepo simulates an infrastructure failure; exists only in tests because there is no way to force the real repo
+// to return an error containing SQL details in a stable way.
 type failingRepo struct{}
 
 var errInternalDetail = errors.New(`pq: relation "orders" does not exist (SELECT secret_column FROM orders)`)
@@ -246,13 +246,13 @@ func TestRepoFailureReturns500WithoutLeakingInternals(t *testing.T) {
 			assertError(t, rec, http.StatusInternalServerError, "INTERNAL")
 			for _, leak := range []string{"secret_column", "pq:", "SELECT", "orders"} {
 				if strings.Contains(rec.Body.String(), leak) {
-					t.Fatalf("response lộ %q: %s", leak, rec.Body.String())
+					t.Fatalf("response leaks %q: %s", leak, rec.Body.String())
 				}
 			}
 		})
 	}
 	if !strings.Contains(logs.String(), "secret_column") {
-		t.Fatalf("log nội bộ phải giữ lỗi gốc, got: %s", logs.String())
+		t.Fatalf("internal log must keep the original error, got: %s", logs.String())
 	}
 }
 
@@ -263,7 +263,7 @@ func TestDecodeErrorsDoNotLeakGoInternals(t *testing.T) {
 		assertError(t, rec, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 		for _, leak := range []string{"createOrderRequest", "Go struct", "int64", "json:"} {
 			if strings.Contains(rec.Body.String(), leak) {
-				t.Fatalf("response lộ %q: %s", leak, rec.Body.String())
+				t.Fatalf("response leaks %q: %s", leak, rec.Body.String())
 			}
 		}
 	}
@@ -273,11 +273,11 @@ func TestTimestampsAreUTC(t *testing.T) {
 	h, _ := newTestHandler(t)
 	o := decode[orderJSON](t, postOrder(h, "k", validBody))
 	if !strings.HasSuffix(o.CreatedAt, "Z") || !strings.HasSuffix(o.UpdatedAt, "Z") {
-		t.Fatalf("timestamps phải là UTC: %+v", o)
+		t.Fatalf("timestamps must be UTC: %+v", o)
 	}
 }
 
-// canceledRepo mô phỏng client ngắt kết nối giữa chừng: pgx trả lỗi bọc context.Canceled.
+// canceledRepo simulates a client disconnecting midway: pgx returns an error wrapping context.Canceled.
 type canceledRepo struct{ failingRepo }
 
 func (canceledRepo) GetOrder(context.Context, string) (store.Order, error) {
@@ -291,9 +291,9 @@ func TestClientCancelIsNotLoggedAsError(t *testing.T) {
 	do(h, http.MethodGet, "/api/orders/00000000-0000-0000-0000-000000000000", "", nil)
 
 	if strings.Contains(logs.String(), "level=ERROR") {
-		t.Fatalf("client cancel không được log ở mức ERROR: %s", logs.String())
+		t.Fatalf("client cancel must not be logged at ERROR level: %s", logs.String())
 	}
 	if !strings.Contains(logs.String(), "client canceled request") {
-		t.Fatalf("vẫn phải có dấu vết ở mức Debug: %s", logs.String())
+		t.Fatalf("a trace must still exist at Debug level: %s", logs.String())
 	}
 }

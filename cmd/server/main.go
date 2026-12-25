@@ -50,8 +50,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// Worker có ctx riêng để dừng SAU http (ctx tín hiệu chỉ kích hoạt tắt HTTP trước).
-	// Defer chạy trước db.Close nên job đang chạy vẫn còn DB để chốt trạng thái.
+	// The worker has its own ctx so it stops AFTER http (the signal ctx only triggers the HTTP shutdown first).
+	// The defer runs before db.Close, so a running job still has the DB to record its final state.
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- w.Run(workerCtx) }()
@@ -67,7 +67,7 @@ func run() error {
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second, // body tối đa 1MB, 15s đủ cho client chậm mà chặn slowloris
+		ReadTimeout:       15 * time.Second, // body is capped at 1MB; 15s is enough for slow clients yet blocks slowloris
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}

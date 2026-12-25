@@ -19,8 +19,8 @@ type Config struct {
 	WorkerLease        time.Duration
 }
 
-// Load đọc env; DATABASE_URL bắt buộc vì không có giá trị mặc định an toàn cho secret.
-// Giá trị WORKER_* sai trả lỗi nêu tên biến thay vì lặng lẽ rơi về mặc định.
+// Load reads env; DATABASE_URL is required because there is no safe default for a secret.
+// Invalid WORKER_* values return an error naming the variable instead of silently falling back to a default.
 func Load() (Config, error) {
 	c := Config{HTTPAddr: os.Getenv("HTTP_ADDR"), DatabaseURL: os.Getenv("DATABASE_URL")}
 	if c.HTTPAddr == "" {

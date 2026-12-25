@@ -172,7 +172,7 @@ func TestGetOrder(t *testing.T) {
 	if _, err := repo.GetOrder(ctx, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing id err=%v, want ErrNotFound", err)
 	}
-	// id không phải uuid cũng phải là not found, không phải lỗi 500.
+	// An id that is not a uuid must also be not found, not a 500 error.
 	if _, err := repo.GetOrder(ctx, "not-a-uuid"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("malformed id err=%v, want ErrNotFound", err)
 	}
@@ -188,7 +188,7 @@ func TestListOrdersPagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// đánh dấu 1 đơn PROCESSED để test lọc status
+	// mark 1 order PROCESSED to test the status filter
 	if _, err := s.Pool().Exec(ctx, `UPDATE orders SET status='PROCESSED' WHERE idempotency_key='ka'`); err != nil {
 		t.Fatal(err)
 	}
@@ -199,14 +199,14 @@ func TestListOrdersPagination(t *testing.T) {
 		wantLen   int
 		wantTotal int
 	}{
-		{"mặc định page size 20", ListParams{}, 5, 5},
-		{"trang 1 cỡ 2", ListParams{Page: 1, PageSize: 2}, 2, 5},
-		{"trang cuối lẻ", ListParams{Page: 3, PageSize: 2}, 1, 5},
-		{"vượt trang cuối", ListParams{Page: 9, PageSize: 2}, 0, 5},
-		{"page <1 coi như 1", ListParams{Page: -3, PageSize: 2}, 2, 5},
-		{"page size vượt 100 bị kẹp", ListParams{PageSize: 1000}, 5, 5},
-		{"lọc status", ListParams{Status: "PROCESSED"}, 1, 1},
-		{"status không có đơn", ListParams{Status: "FAILED"}, 0, 0},
+		{"default page size 20", ListParams{}, 5, 5},
+		{"page 1 size 2", ListParams{Page: 1, PageSize: 2}, 2, 5},
+		{"last page partial", ListParams{Page: 3, PageSize: 2}, 1, 5},
+		{"past the last page", ListParams{Page: 9, PageSize: 2}, 0, 5},
+		{"page <1 treated as 1", ListParams{Page: -3, PageSize: 2}, 2, 5},
+		{"page size over 100 is clamped", ListParams{PageSize: 1000}, 5, 5},
+		{"filter by status", ListParams{Status: "PROCESSED"}, 1, 1},
+		{"status with no orders", ListParams{Status: "FAILED"}, 0, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

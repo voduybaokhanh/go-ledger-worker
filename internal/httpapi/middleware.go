@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// statusRecorder ghi lại status để log; Unwrap giữ các interface tuỳ chọn (Flusher...).
+// statusRecorder records the status for logging; Unwrap keeps optional interfaces (Flusher...).
 type statusRecorder struct {
 	http.ResponseWriter
 	status      int
@@ -31,12 +31,12 @@ func (s *statusRecorder) Write(b []byte) (int, error) {
 
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// withMiddleware: logging bọc ngoài recover để request bị panic vẫn được log status 500.
+// withMiddleware: logging wraps recover so a panicking request is still logged with status 500.
 func withMiddleware(next http.Handler, log *slog.Logger) http.Handler {
 	return requestLog(recoverPanic(next, log), log)
 }
 
-// requestLog chỉ ghi method, path (không query), status, duration: không body, không header.
+// requestLog only records method, path (no query), status, duration: no body, no headers.
 func requestLog(next http.Handler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -54,14 +54,14 @@ func recoverPanic(next http.Handler, log *slog.Logger) http.Handler {
 			if v == nil {
 				return
 			}
-			// ErrAbortHandler là cách chuẩn để chủ động ngắt kết nối, không phải lỗi.
+			// ErrAbortHandler is the standard way to abort a connection on purpose, not an error.
 			if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 				panic(v)
 			}
 			log.Error("panic recovered", "method", r.Method, "path", r.URL.Path,
 				"panic", v, "stack", string(debug.Stack()))
 			if rec, ok := w.(*statusRecorder); ok && rec.wroteHeader {
-				return // header đã gửi, không ghi đè được nữa
+				return // headers already sent, cannot overwrite
 			}
 			writeError(w, http.StatusInternalServerError, codeInternal, internalErrorMsg, nil)
 		}()

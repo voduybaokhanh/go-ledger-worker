@@ -1,5 +1,5 @@
-// Package testdb cấp cho mỗi test một schema Postgres riêng đã migrate, để các
-// package test chạy song song trên cùng DB mà không giẫm TRUNCATE lên nhau.
+// Package testdb gives each test its own migrated Postgres schema so that test
+// packages can run in parallel on the same DB without TRUNCATE-ing each other.
 package testdb
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/voduybaokhanh/go-ledger-worker/internal/store"
 )
 
-// New bỏ qua test khi thiếu TEST_DATABASE_URL; schema bị DROP khi test kết thúc.
+// New skips the test when TEST_DATABASE_URL is missing; the schema is DROPped when the test ends.
 func New(tb testing.TB) *store.Store {
 	tb.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -60,8 +60,8 @@ func New(tb testing.TB) *store.Store {
 	return s
 }
 
-// SeedOutbox chèn n đơn kèm n dòng outbox PENDING (đến hạn ngay) bằng 2 câu SQL,
-// đủ nhanh cho benchmark hàng chục nghìn dòng.
+// SeedOutbox inserts n orders plus n PENDING outbox rows (due immediately) with 2 SQL statements,
+// fast enough for benchmarks of tens of thousands of rows.
 func SeedOutbox(tb testing.TB, s *store.Store, n int) {
 	tb.Helper()
 	ctx := context.Background()

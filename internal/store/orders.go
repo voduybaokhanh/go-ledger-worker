@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	// ErrNotFound: không có bản ghi khớp.
+	// ErrNotFound: no matching record.
 	ErrNotFound = errors.New("store: not found")
-	// ErrIdempotencyKeyReused: cùng idempotency key nhưng request_hash khác.
+	// ErrIdempotencyKeyReused: same idempotency key but a different request_hash.
 	ErrIdempotencyKeyReused = errors.New("store: idempotency key reused with a different payload")
 )
 
@@ -23,7 +23,7 @@ const (
 	defaultPageSize = 20
 	maxPageSize     = 100
 
-	// EventOrderCreated là event_type của outbox khi đơn được tạo.
+	// EventOrderCreated is the outbox event_type when an order is created.
 	EventOrderCreated = "order.created"
 )
 
@@ -48,9 +48,9 @@ type CreateOrderInput struct {
 }
 
 type ListParams struct {
-	Page     int    // 1-based; <1 coi như 1
-	PageSize int    // mặc định 20, tối đa 100
-	Status   string // rỗng = mọi trạng thái
+	Page     int    // 1-based; <1 is treated as 1
+	PageSize int    // default 20, max 100
+	Status   string // empty = all statuses
 }
 
 func (p ListParams) normalized() ListParams {
@@ -81,9 +81,9 @@ func scanOrder(row pgx.Row) (Order, error) {
 	return o, err
 }
 
-// CreateOrder chèn đơn + outbox trong một transaction. Unique(idempotency_key)
-// là cơ chế chọn người thắng: ON CONFLICT DO NOTHING chờ transaction đang giữ
-// key commit, nên khi không có dòng trả về thì đơn gốc chắc chắn đã đọc được.
+// CreateOrder inserts the order + outbox in one transaction. Unique(idempotency_key)
+// is the mechanism that picks the winner: ON CONFLICT DO NOTHING waits for the transaction holding the
+// key to commit, so when no row is returned the original order is guaranteed to be readable.
 func (r *OrderRepo) CreateOrder(ctx context.Context, in CreateOrderInput) (Order, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -124,7 +124,7 @@ func (r *OrderRepo) CreateOrder(ctx context.Context, in CreateOrderInput) (Order
 	return o, true, nil
 }
 
-// replay xử lý key đã tồn tại: cùng payload thì trả đơn cũ, khác thì báo lỗi.
+// replay handles an existing key: same payload returns the old order, a different one returns an error.
 func (r *OrderRepo) replay(ctx context.Context, tx pgx.Tx, in CreateOrderInput) (Order, bool, error) {
 	existing, err := scanOrder(tx.QueryRow(ctx,
 		`SELECT `+orderColumns+` FROM orders WHERE idempotency_key = $1`, in.IdempotencyKey))
@@ -143,7 +143,7 @@ func (r *OrderRepo) GetOrder(ctx context.Context, id string) (Order, error) {
 		return Order{}, ErrNotFound
 	}
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "22P02" { // invalid_text_representation: id không phải uuid
+	if errors.As(err, &pgErr) && pgErr.Code == "22P02" { // invalid_text_representation: id is not a uuid
 		return Order{}, ErrNotFound
 	}
 	if err != nil {
@@ -152,11 +152,11 @@ func (r *OrderRepo) GetOrder(ctx context.Context, id string) (Order, error) {
 	return o, nil
 }
 
-// ListOrders trả một trang đơn (mới nhất trước) và tổng số đơn khớp bộ lọc.
+// ListOrders returns one page of orders (newest first) and the total count matching the filter.
 func (r *OrderRepo) ListOrders(ctx context.Context, p ListParams) ([]Order, int, error) {
 	p = p.normalized()
 
-	// $1 rỗng = không lọc; giữ một câu SQL cố định, vẫn tham số hoá.
+	// Empty $1 = no filter; keeps one fixed SQL statement while still parameterized.
 	var total int
 	if err := r.pool.QueryRow(ctx,
 		`SELECT count(*) FROM orders WHERE ($1 = '' OR status = $1)`, p.Status).Scan(&total); err != nil {

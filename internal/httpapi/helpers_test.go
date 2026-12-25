@@ -19,8 +19,8 @@ import (
 	"github.com/voduybaokhanh/go-ledger-worker/internal/store"
 )
 
-// newTestRepo tạo schema Postgres riêng cho từng test để chạy song song với
-// test của package store (cùng DB) mà không giẫm TRUNCATE lên nhau.
+// newTestRepo creates a dedicated Postgres schema per test so it can run in parallel with the
+// store package tests (same DB) without TRUNCATE-ing each other.
 func newTestRepo(t *testing.T) *store.OrderRepo {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// newTestStore bỏ qua test khi không có DB, và dọn bảng để mỗi test độc lập.
+// newTestStore skips the test when there is no DB, and cleans tables so each test is independent.
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")

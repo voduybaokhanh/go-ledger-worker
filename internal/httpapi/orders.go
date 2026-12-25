@@ -24,7 +24,7 @@ const (
 	maxBodyBytes       = 1 << 20
 	maxIdempotencyKey  = 255
 	maxCustomerIDRunes = 64
-	// 100 triệu đơn vị tiền (10^10 cent): trần chặn nhập nhầm, vẫn nằm trong int64.
+	// 100 million currency units (10^10 cents): a cap against typos that still fits in int64.
 	maxAmountCents  = 10_000_000_000
 	defaultPage     = 1
 	defaultPageSize = 20
@@ -33,7 +33,7 @@ const (
 
 var validStatuses = map[string]bool{"PENDING": true, "PROCESSED": true, "FAILED": true}
 
-// OrderRepository khai báo phía consumer đúng những gì handler cần; *store.OrderRepo thoả sẵn.
+// OrderRepository declares on the consumer side exactly what the handler needs; *store.OrderRepo satisfies it.
 type OrderRepository interface {
 	CreateOrder(ctx context.Context, in store.CreateOrderInput) (store.Order, bool, error)
 	GetOrder(ctx context.Context, id string) (store.Order, error)
@@ -93,7 +93,7 @@ func (h *ordersHandler) create(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusRequestEntityTooLarge, codeValidation, "request body too large", nil)
 			return
 		}
-		// Không trả err.Error(): thông báo của encoding/json lộ tên struct/kiểu Go nội bộ.
+		// Do not return err.Error(): encoding/json messages leak internal Go struct/type names.
 		writeError(w, http.StatusUnprocessableEntity, codeValidation,
 			"body must be a single JSON object with only customerId, amountCents and currency", nil)
 		return
@@ -158,7 +158,7 @@ func (h *ordersHandler) list(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// decodeCreateRequest ép body là đúng một object JSON, không field lạ, tối đa 1MB.
+// decodeCreateRequest forces the body to be exactly one JSON object, no unknown fields, at most 1MB.
 func decodeCreateRequest(w http.ResponseWriter, r *http.Request) (createOrderRequest, error) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
@@ -166,7 +166,7 @@ func decodeCreateRequest(w http.ResponseWriter, r *http.Request) (createOrderReq
 	if err := dec.Decode(&req); err != nil {
 		return req, err
 	}
-	// Decode lần nữa phải chạm EOF; còn gì khác (object thứ hai, rác) là body sai.
+	// A second Decode must hit EOF; anything else (a second object, garbage) makes the body invalid.
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("body must contain a single JSON object")
@@ -178,7 +178,7 @@ func decodeCreateRequest(w http.ResponseWriter, r *http.Request) (createOrderReq
 
 func validateCreate(req createOrderRequest) map[string]string {
 	p := map[string]string{}
-	// Ký tự điều khiển bị chặn vì NUL làm Postgres từ chối text (thành lỗi 500) và \n làm bẩn log.
+	// Control characters are rejected because NUL makes Postgres reject the text (a 500 error) and \n pollutes logs.
 	if n := utf8.RuneCountInString(req.CustomerID); strings.TrimSpace(req.CustomerID) == "" || n > maxCustomerIDRunes ||
 		strings.IndexFunc(req.CustomerID, unicode.IsControl) >= 0 {
 		p["customerId"] = "must be 1-64 characters, not blank, without control characters"
@@ -204,8 +204,8 @@ func isUpperAlpha3(s string) bool {
 	return true
 }
 
-// requestHash băm bản re-marshal của struct đã decode: thứ tự key/whitespace
-// của client không ảnh hưởng, còn field mới thêm vào struct tự vào hash.
+// requestHash hashes the re-marshaled decoded struct: the client's key order/whitespace
+// does not matter, and fields newly added to the struct automatically enter the hash.
 func requestHash(req createOrderRequest) (string, error) {
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(req); err != nil {
