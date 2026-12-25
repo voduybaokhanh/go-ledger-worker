@@ -93,6 +93,7 @@ go test ./internal/worker -run '^$' -bench WorkerThroughput -benchtime 3x
 cd web
 npm install
 npm start    # ng serve; proxy /api và /healthz tới http://127.0.0.1:8080
+npm test -- --watch=false   # vitest, không cần backend
 ```
 
 Cần chạy Go server trước ở `:8080`.
