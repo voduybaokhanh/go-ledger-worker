@@ -66,15 +66,15 @@ go run ./cmd/server
 
 Migrations run automatically when the server starts (`internal/store/migrations/*.sql` files, embedded in the binary); there is no separate migrate command.
 
-| Variable               | Default    | Notes                                   |
-| ---------------------- | ---------- | --------------------------------------- |
-| `DATABASE_URL`         | (required) |                                         |
-| `HTTP_ADDR`            | `:8080`    |                                         |
-| `WORKER_CONCURRENCY`   | `4`        | 1 up to the limit in code               |
-| `WORKER_MAX_ATTEMPTS`  | `5`        | 1 to 100                                |
-| `WORKER_POLL_INTERVAL` | `200ms`    |                                         |
-| `WORKER_LEASE`         | `30s`      |                                         |
-| `TEST_DATABASE_URL`    | (empty)    | tests only; if empty, DB tests skip     |
+| Variable               | Default    | Notes                               |
+| ---------------------- | ---------- | ----------------------------------- |
+| `DATABASE_URL`         | (required) |                                     |
+| `HTTP_ADDR`            | `:8080`    |                                     |
+| `WORKER_CONCURRENCY`   | `4`        | 1 up to the limit in code           |
+| `WORKER_MAX_ATTEMPTS`  | `5`        | 1 to 100                            |
+| `WORKER_POLL_INTERVAL` | `200ms`    |                                     |
+| `WORKER_LEASE`         | `30s`      |                                     |
+| `TEST_DATABASE_URL`    | (empty)    | tests only; if empty, DB tests skip |
 
 Endpoints: `GET /healthz`, `POST /api/orders` (header `Idempotency-Key`, body `customerId`, `amountCents`, `currency`), `GET /api/orders/{id}`, `GET /api/orders` (query `page`, `pageSize`, `status`).
 
@@ -113,11 +113,11 @@ Machine: Intel i3-7020U 4 cores, 11GB RAM. Measured code: commit `c207a95`. Post
 
 **HTTP** (k6 0.55.0 via Docker, `bench/k6-orders.js`, each iteration 1 `POST /api/orders` + 1 `GET /api/orders`): 10 VUs, 30s, worker running in the same process.
 
-| Metric                  | Value                 |
-| ----------------------- | --------------------- |
-| Total requests          | 15518 (516.8 req/s)   |
+| Metric                  | Value                       |
+| ----------------------- | --------------------------- |
+| Total requests          | 15518 (516.8 req/s)         |
 | p95 `http_req_duration` | 33.59ms (POST+GET combined) |
-| Errors                  | 0 / 15518             |
+| Errors                  | 0 / 15518                   |
 
 **Tests** (`go test -race -cover -count=1 -v ./...` with Postgres):
 

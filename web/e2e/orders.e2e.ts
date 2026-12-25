@@ -15,7 +15,10 @@ test('create an order via the form then see it in the list', async ({ page }) =>
   await expect(page.getByRole('row', { name: new RegExp(customer) })).toBeVisible();
 });
 
-test('resending the same Idempotency-Key returns the original order without creating another', async ({ page, request }) => {
+test('resending the same Idempotency-Key returns the original order without creating another', async ({
+  page,
+  request,
+}) => {
   const customer = uniq();
   let sentKey = '';
   await page.route('**/api/orders', (route) => {
