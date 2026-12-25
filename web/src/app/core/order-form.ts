@@ -1,6 +1,6 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 
-// Đồng bộ với internal/httpapi/orders.go; server vẫn là nguồn thật.
+// Kept in sync with internal/httpapi/orders.go; the server remains the source of truth.
 export const MAX_CUSTOMER_ID_LENGTH = 64;
 export const MAX_AMOUNT_CENTS = 10_000_000_000;
 const CURRENCY_RE = /^[A-Z]{3}$/;
@@ -11,7 +11,7 @@ export type OrderField = 'customerId' | 'amountCents' | 'currency';
 export const customerIdValidator: ValidatorFn = (c) => {
   const v = typeof c.value === 'string' ? c.value : '';
   if (v.trim() === '') return { required: true };
-  // Server đếm rune (code point), không phải UTF-16 unit.
+  // The server counts runes (code points), not UTF-16 units.
   if ([...v].length > MAX_CUSTOMER_ID_LENGTH) return { tooLong: true };
   if (CONTROL_CHAR_RE.test(v)) return { controlChars: true };
   return null;
@@ -48,7 +48,7 @@ const MESSAGES: Record<OrderField, Record<string, string>> = {
   },
 };
 
-/** Thông báo lỗi đầu tiên của control; lỗi từ server (key `server`) được ưu tiên. */
+/** First error message of the control; the server error (key `server`) takes priority. */
 export function fieldMessage(field: OrderField, errors: ValidationErrors | null): string | null {
   if (!errors) return null;
   const server: unknown = errors['server'];

@@ -1,14 +1,14 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { CreateOrderRequest } from './order.models';
 
-/** Inject được để test không phụ thuộc random thật. */
+/** Injectable so tests do not depend on real randomness. */
 export const UUID_FACTORY = new InjectionToken<() => string>('UUID_FACTORY', {
   providedIn: 'root',
   factory: () => randomUuid,
 });
 
 function randomUuid(): string {
-  // randomUUID chỉ có trong secure context (https/localhost); getRandomValues thì luôn có.
+  // randomUUID exists only in a secure context (https/localhost); getRandomValues is always available.
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
@@ -18,8 +18,8 @@ function randomUuid(): string {
 }
 
 /**
- * Giữ Idempotency-Key của một lần mở form. Cung cấp ở cấp component để mỗi lần mở form có key riêng.
- * Quy tắc: cùng nội dung -> cùng key (gửi lại sau lỗi mạng an toàn); đổi nội dung hoặc đã tạo xong -> key mới.
+ * Holds the Idempotency-Key for one opening of the form. Provided at component level so each opening of the form gets its own key.
+ * Rule: same content -> same key (resending after a network error is safe); changed content or already created -> new key.
  */
 @Injectable()
 export class IdempotencyKeyService {

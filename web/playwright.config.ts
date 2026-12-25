@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// Dùng Chrome cài sẵn trên máy (channel) để khỏi tải browser của Playwright.
-// Go server phải chạy sẵn ở :8080; ng serve được dựng tự động (proxy tới :8080).
+// Use the Chrome installed on the machine (channel) to avoid downloading Playwright's browser.
+// The Go server must already be running on :8080; ng serve is started automatically (proxying to :8080).
 export default defineConfig({
   testDir: './e2e',
   testMatch: '*.e2e.ts',

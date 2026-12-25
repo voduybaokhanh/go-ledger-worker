@@ -5,14 +5,14 @@ import { toApiProblem } from './api-problem';
 const http = (status: number, error?: unknown) => new HttpErrorResponse({ status, error });
 
 describe('toApiProblem', () => {
-  it('phân loại lỗi phía client', () => {
+  it('classifies client-side errors', () => {
     expect(toApiProblem(new TimeoutError()).code).toBe('TIMEOUT');
     expect(toApiProblem(new Error('x')).code).toBe('UNKNOWN');
     expect(toApiProblem(http(0)).code).toBe('NETWORK');
     expect(toApiProblem(http(413)).code).toBe('PAYLOAD_TOO_LARGE');
   });
 
-  it('đọc code và details từ body server, chỉ giữ giá trị string', () => {
+  it('reads code and details from the server body, keeping only string values', () => {
     const p = toApiProblem(
       http(422, {
         error: { code: 'VALIDATION_ERROR', details: { currency: 'bad', amountCents: 5 } },
@@ -23,7 +23,7 @@ describe('toApiProblem', () => {
     expect(p.message).toBe('Please fix the highlighted fields.');
   });
 
-  it('không phản chiếu message server vào thông báo người dùng', () => {
+  it('does not echo the server message into the user-facing message', () => {
     const p = toApiProblem(
       http(500, { error: { code: 'INTERNAL', message: '<script>x</script>' } }),
     );
@@ -31,13 +31,13 @@ describe('toApiProblem', () => {
     expect(p.message).not.toContain('script');
   });
 
-  it('suy theo status khi body không hợp lệ', () => {
+  it('infers from status when the body is invalid', () => {
     expect(toApiProblem(http(404, 'not json')).code).toBe('NOT_FOUND');
     expect(toApiProblem(http(503)).code).toBe('INTERNAL');
     expect(toApiProblem(http(400)).code).toBe('UNKNOWN');
   });
 
-  it('bỏ qua code lạ từ server', () => {
+  it('ignores unknown codes from the server', () => {
     expect(toApiProblem(http(400, { error: { code: 'WEIRD' } })).code).toBe('UNKNOWN');
   });
 });

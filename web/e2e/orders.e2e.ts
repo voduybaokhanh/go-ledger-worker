@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const body = (customerId: string) => ({ customerId, amountCents: 1999, currency: 'USD' });
 const uniq = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
-test('tạo đơn qua form rồi thấy nó trong danh sách', async ({ page }) => {
+test('create an order via the form then see it in the list', async ({ page }) => {
   const customer = uniq();
   await page.goto('/orders/new');
   await page.getByLabel('Customer ID').fill(customer);
@@ -15,7 +15,7 @@ test('tạo đơn qua form rồi thấy nó trong danh sách', async ({ page }) 
   await expect(page.getByRole('row', { name: new RegExp(customer) })).toBeVisible();
 });
 
-test('gửi lại cùng Idempotency-Key trả đơn cũ, không tạo thêm', async ({ page, request }) => {
+test('resending the same Idempotency-Key returns the original order without creating another', async ({ page, request }) => {
   const customer = uniq();
   let sentKey = '';
   await page.route('**/api/orders', (route) => {
@@ -38,7 +38,7 @@ test('gửi lại cùng Idempotency-Key trả đơn cũ, không tạo thêm', as
   expect(replay.status()).toBe(200);
   expect((await replay.json()).id).toBe(orderId);
 
-  // Cùng key, nội dung khác thì bị từ chối thay vì ghi đè.
+  // Same key with different content is rejected instead of overwritten.
   const reused = await request.post('/api/orders', {
     headers: { 'Idempotency-Key': sentKey },
     data: { ...body(customer), amountCents: 5 },
@@ -46,7 +46,7 @@ test('gửi lại cùng Idempotency-Key trả đơn cũ, không tạo thêm', as
   expect(reused.status()).toBe(422);
 });
 
-test('xem chi tiết đơn và thấy worker chuyển sang PROCESSED', async ({ page, request }) => {
+test('view order detail and see the worker move it to PROCESSED', async ({ page, request }) => {
   const created = await request.post('/api/orders', {
     headers: { 'Idempotency-Key': uniq() },
     data: body(uniq()),

@@ -1,6 +1,6 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-/** Định dạng số cent nguyên bằng BigInt, không đi qua float. Giả định 2 chữ số thập phân. */
+/** Formats integer cents using BigInt, never going through float. Assumes 2 decimal places. */
 export function formatMoney(cents: number, currency: string): string {
   if (!Number.isSafeInteger(cents))
     throw new RangeError(`amountCents must be a safe integer, got ${cents}`);

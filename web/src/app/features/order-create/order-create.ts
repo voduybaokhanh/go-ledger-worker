@@ -18,7 +18,7 @@ import { StatusBadge } from '../../shared/status-badge/status-badge';
 @Component({
   selector: 'app-order-create',
   imports: [ReactiveFormsModule, RouterLink, MoneyPipe, StatusBadge],
-  // Key riêng cho mỗi lần mở form.
+  // Own key for each opening of the form.
   providers: [IdempotencyKeyService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './order-create.html',
@@ -37,7 +37,7 @@ export class OrderCreate {
   protected readonly submitting = signal(false);
   protected readonly problem = signal<ApiProblem | null>(null);
   protected readonly result = signal<CreateOrderResult | null>(null);
-  // Hiển thị key hiện tại; cập nhật sau mỗi lần rotate.
+  // Shows the current key; updated after each rotate.
   protected readonly displayedKey = signal(this.keys.current);
 
   protected message(field: OrderField): string | null {
@@ -65,7 +65,7 @@ export class OrderCreate {
       },
       error: (err: unknown) => {
         const p = toApiProblem(err);
-        // Key đã gắn với nội dung khác: gửi lại với key cũ sẽ lỗi mãi, nên đổi key.
+        // The key is already bound to different content: resending with the old key would keep failing, so rotate the key.
         if (p.code === 'IDEMPOTENCY_KEY_REUSED') {
           this.keys.rotate();
           this.displayedKey.set(this.keys.current);

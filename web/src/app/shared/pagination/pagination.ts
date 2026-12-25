@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 export type PageItem = number | 'gap';
 
-/** Trang đầu, trang cuối và cửa sổ quanh trang hiện tại; các đoạn bị bỏ thay bằng 'gap'. */
+/** First page, last page and a window around the current page; skipped ranges are replaced by 'gap'. */
 export function pageItems(page: number, totalPages: number, windowSize = 1): PageItem[] {
   const keep = new Set<number>([1, totalPages]);
   for (let p = page - windowSize; p <= page + windowSize; p++) {

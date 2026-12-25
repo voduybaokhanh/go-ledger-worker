@@ -8,7 +8,7 @@ export const routes: Routes = [
     loadComponent: () => import('./features/orders-list/orders-list').then((m) => m.OrdersList),
   },
   {
-    // Đặt trước ':id' để 'new' không bị hiểu là id.
+    // Placed before ':id' so 'new' is not interpreted as an id.
     path: 'orders/new',
     title: 'New order',
     loadComponent: () => import('./features/order-create/order-create').then((m) => m.OrderCreate),

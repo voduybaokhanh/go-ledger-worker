@@ -12,13 +12,13 @@ import { StateMessage } from '../../shared/state-message/state-message';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
 
 const DEFAULT_PAGE_SIZE = 10;
-/** Chu kỳ làm mới khi còn đơn PENDING. */
+/** Refresh interval while PENDING orders remain. */
 export const POLL_MS = 5_000;
 
 type ListState =
   { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; page: OrderPage };
 
-/** Filter + trang nằm trên URL: chia sẻ/refresh được, back button hoạt động. */
+/** Filter + page live in the URL: shareable, survives refresh, and the back button works. */
 export function parseListQuery(params: { get(name: string): string | null }): ListQuery {
   const page = Number(params.get('page'));
   const status = params.get('status');
@@ -62,7 +62,7 @@ export class OrdersList {
   constructor() {
     toObservable(computed(() => ({ q: this.query(), tick: this.reloadTick() })))
       .pipe(
-        // switchMap huỷ request và vòng polling cũ khi đổi filter/trang; takeUntilDestroyed huỷ khi rời trang.
+        // switchMap cancels the old request and polling loop when the filter/page changes; takeUntilDestroyed cancels on leaving the page.
         switchMap(({ q }) => this.load$(q, false)),
         takeUntilDestroyed(),
       )
@@ -85,7 +85,7 @@ export class OrdersList {
     void this.router.navigate([], { queryParams, queryParamsHandling: 'merge' });
   }
 
-  // Lần đầu hiện loading; các lần polling im lặng (giữ bảng cũ) để khỏi nháy.
+  // Show loading the first time; polling runs silently (keeping the old table) to avoid flicker.
   private load$(q: ListQuery, silent: boolean): Observable<ListState> {
     const fetch$ = this.api.list(q).pipe(
       map((page): ListState => ({ kind: 'ready', page })),

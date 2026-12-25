@@ -24,7 +24,7 @@ export class OrderDetail {
   private readonly api = inject(OrdersApi);
   private readonly reloadTick = signal(0);
 
-  /** Gắn từ route param nhờ withComponentInputBinding. */
+  /** Bound from the route param via withComponentInputBinding. */
   readonly id = input.required<string>();
 
   protected readonly state = signal<DetailState>({ kind: 'loading' });

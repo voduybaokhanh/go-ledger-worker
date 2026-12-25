@@ -13,9 +13,9 @@ export type ProblemCode =
 
 export interface ApiProblem {
   code: ProblemCode;
-  /** Thông báo cho người dùng, do client sở hữu (không phản chiếu nguyên văn text server). */
+  /** User-facing message, owned by the client (does not echo the server text verbatim). */
   message: string;
-  /** Lỗi theo field lấy từ error.details của server. */
+  /** Per-field errors taken from the server's error.details. */
   fieldErrors: Record<string, string>;
 }
 
@@ -66,7 +66,7 @@ function readErrorBody(raw: unknown): { code?: unknown; details?: unknown } | nu
   return typeof inner === 'object' && inner !== null ? inner : null;
 }
 
-// Chỉ nhận map string -> string; mọi giá trị khác bị bỏ để template không render dữ liệu lạ.
+// Only a string -> string map is accepted; any other value is dropped so the template never renders unexpected data.
 function readFieldErrors(details: unknown): Record<string, string> {
   if (typeof details !== 'object' || details === null) return {};
   const out: Record<string, string> = {};

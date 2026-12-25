@@ -6,7 +6,7 @@ import { CreateOrderRequest, CreateOrderResult, ListQuery, Order, OrderPage } fr
 const BASE = '/api/orders';
 const CREATE_TIMEOUT_MS = 15_000;
 
-/** Điểm duy nhất gọi HttpClient tới /api/orders. */
+/** The only place that calls HttpClient against /api/orders. */
 @Injectable({ providedIn: 'root' })
 export class OrdersApi {
   private readonly http = inject(HttpClient);
@@ -19,7 +19,7 @@ export class OrdersApi {
       })
       .pipe(
         timeout(CREATE_TIMEOUT_MS),
-        // Body luôn có khi 200/201; null chỉ khi server sai contract.
+        // The body is always present on 200/201; null only when the server breaks the contract.
         map((res) => ({ order: res.body as Order, replay: res.status === 200 })),
       );
   }

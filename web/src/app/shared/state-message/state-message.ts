@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 export type StateKind = 'loading' | 'empty' | 'error';
 
-/** Màn loading / empty / error dùng chung. Nội dung chiếu thêm (nút hành động) đặt trong ng-content. */
+/** Shared loading / empty / error view. Extra projected content (action button) goes in ng-content. */
 @Component({
   selector: 'app-state-message',
   changeDetection: ChangeDetectionStrategy.OnPush,

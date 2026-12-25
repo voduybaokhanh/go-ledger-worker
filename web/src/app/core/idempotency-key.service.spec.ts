@@ -17,19 +17,19 @@ function setup() {
 }
 
 describe('IdempotencyKeyService', () => {
-  it('gửi lại cùng nội dung thì giữ nguyên key', () => {
+  it('keeps the key when the same content is resent', () => {
     const s = setup();
     const first = s.keyFor(order(100));
     expect(s.keyFor(order(100))).toBe(first);
   });
 
-  it('đổi nội dung thì sang key mới', () => {
+  it('uses a new key when the content changes', () => {
     const s = setup();
     const first = s.keyFor(order(100));
     expect(s.keyFor(order(200))).not.toBe(first);
   });
 
-  it('rotate sau khi tạo xong cho key mới, kể cả khi nội dung giữ nguyên', () => {
+  it('rotate after a successful create gives a new key, even when the content is unchanged', () => {
     const s = setup();
     const first = s.keyFor(order(100));
     s.rotate();

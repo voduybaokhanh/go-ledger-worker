@@ -1,4 +1,4 @@
-// Khớp contract của internal/httpapi/orders.go. amountCents luôn là số nguyên (đơn vị nhỏ nhất).
+// Matches the contract of internal/httpapi/orders.go. amountCents is always an integer (smallest currency unit).
 export type OrderStatus = 'PENDING' | 'PROCESSED' | 'FAILED';
 
 export const ORDER_STATUSES: readonly OrderStatus[] = ['PENDING', 'PROCESSED', 'FAILED'];
@@ -31,7 +31,7 @@ export interface CreateOrderRequest {
   currency: string;
 }
 
-/** replay = true khi server trả 200: Idempotency-Key đã có, đơn cũ được trả lại. */
+/** replay = true when the server returns 200: the Idempotency-Key already exists and the original order is returned. */
 export interface CreateOrderResult {
   order: Order;
   replay: boolean;
