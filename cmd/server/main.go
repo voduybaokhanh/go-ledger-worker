@@ -13,6 +13,7 @@ import (
 	"github.com/voduybaokhanh/go-ledger-worker/internal/config"
 	"github.com/voduybaokhanh/go-ledger-worker/internal/httpapi"
 	"github.com/voduybaokhanh/go-ledger-worker/internal/store"
+	"github.com/voduybaokhanh/go-ledger-worker/internal/worker"
 )
 
 func main() {
@@ -39,6 +40,27 @@ func run() error {
 	if err := db.Migrate(ctx); err != nil {
 		return err
 	}
+
+	w, err := worker.New(store.NewOutboxRepo(db.Pool()), worker.SimulatedHandler{}, worker.Config{
+		Concurrency:  cfg.WorkerConcurrency,
+		MaxAttempts:  cfg.WorkerMaxAttempts,
+		PollInterval: cfg.WorkerPollInterval,
+		Lease:        cfg.WorkerLease,
+	}, slog.Default())
+	if err != nil {
+		return err
+	}
+	// Worker có ctx riêng để dừng SAU http (ctx tín hiệu chỉ kích hoạt tắt HTTP trước).
+	// Defer chạy trước db.Close nên job đang chạy vẫn còn DB để chốt trạng thái.
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan error, 1)
+	go func() { workerDone <- w.Run(workerCtx) }()
+	defer func() {
+		stopWorker()
+		if err := <-workerDone; err != nil {
+			slog.Error("worker stopped with error", "err", err)
+		}
+	}()
 
 	router := httpapi.NewRouter(store.NewOrderRepo(db.Pool()), slog.Default())
 	srv := &http.Server{
